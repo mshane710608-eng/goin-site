@@ -223,6 +223,9 @@ canvas.sig{width:100%;height:220px;background:#fff;border:1px solid var(--line);
 .dst{font-size:12.5px;font-weight:700;color:#fff;background:var(--c);border-radius:8px;padding:4px 6px;max-width:64px;text-align:center;line-height:1.25}
 .od{color:var(--bad)!important;font-weight:700}
 .hint{margin:0;color:var(--mute);font-size:14px}
+.tbtn i{font-style:normal;display:inline-block;min-width:18px;margin-left:4px;padding:0 5px;border-radius:9px;background:var(--y);color:#000;font-size:12px;font-weight:700;line-height:18px}.tbtn i:empty{display:none}.tbtn.warn{border-color:var(--y)}.tbtn.spin i{background:#7cc4ff}
+#cloudBar{display:block;width:100%;text-align:left;background:#e7f1ff;color:#0b3d75;border:1px solid #9cc3f5;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:15px;font-weight:600}#cloudBar[hidden]{display:none}
+.cacct{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.srow .sname small{display:block;color:var(--mute);font-size:13px}
 .seg.sm button{min-height:36px;font-size:14px;padding:0 10px}
 .it .seg.sm{margin:2px 0 6px}
 details.more{border:1px solid var(--line);border-radius:12px;padding:6px 10px}details.more summary{min-height:40px;display:flex;align-items:center;font-weight:700;cursor:pointer}.sbody0{display:grid;gap:10px;padding:6px 0}
@@ -266,6 +269,7 @@ details.more{border:1px solid var(--line);border-radius:12px;padding:6px 10px}de
   <span><b>工地隨身工具箱</b><small id="siteName"></small></span>
  </button>
  <button class="tbtn" data-act="sites">工地 ▾</button>
+ <button class="tbtn" data-act="cloud" id="cloudBtn" aria-label="雲端上傳">雲端<i></i></button>
  <button class="tbtn" data-act="backup">備份</button>
 </header>
 <main id="app"></main>
@@ -378,9 +382,9 @@ const CDN={h2c:'vendor/html2canvas.min.js',pdf:'vendor/jspdf.umd.min.js',xlsx:'v
 /* ---------- storage ---------- */
 let idb=null;
 const mem={rec:new Map(),photo:new Map()};
-function openDB(){return new Promise(res=>{try{const r=indexedDB.open('site-toolbox',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('rec',{keyPath:'id'});d.createObjectStore('photo',{keyPath:'id'})};r.onsuccess=()=>{idb=r.result;res()};r.onerror=()=>res();r.onblocked=()=>res();setTimeout(res,4000)}catch(e){res()}})}
+function openDB(){return new Promise(res=>{try{const r=indexedDB.open('site-toolbox',2);r.onupgradeneeded=()=>{const d=r.result;for(const n of ['rec','photo','outbox'])if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'})};r.onsuccess=()=>{idb=r.result;res()};r.onerror=()=>res();r.onblocked=()=>res();setTimeout(res,4000)}catch(e){res()}})}
 function tx(store,mode,fn){return new Promise((res,rej)=>{const t=idb.transaction(store,mode);const q=fn(t.objectStore(store));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
-async function dbPut(store,obj){mem[store].set(obj.id,obj);if(idb){try{await tx(store,'readwrite',s=>s.put(obj))}catch(e){toast('儲存失敗：手機空間可能不足，請先備份');throw e}}}
+async function dbPut(store,obj){mem[store].set(obj.id,obj);if(idb){try{await tx(store,'readwrite',s=>s.put(obj))}catch(e){toast('儲存失敗：手機空間可能不足，請先備份');throw e}}if(store==='rec'&&SK[obj.kind]&&!syncing)syncSoon()}
 async function dbDel(store,id){mem[store].delete(id);if(idb){try{await tx(store,'readwrite',s=>s.delete(id))}catch(e){}}}
 async function dbAll(store){if(!idb)return [...mem[store].values()];try{return await tx(store,'readonly',s=>s.getAll())}catch(e){return []}}
 async function getPhoto(id){if(mem.photo.has(id))return mem.photo.get(id).data;if(!idb)return null;try{const r=await tx('photo','readonly',s=>s.get(id));if(r){mem.photo.set(id,r);return r.data}}catch(e){}return null}
@@ -389,7 +393,7 @@ const meta=()=>mem.rec.get('meta')||{id:'meta',kind:'meta',cur:null,writer:'',in
 const setMeta=p=>dbPut('rec',{...meta(),...p});
 const sites=()=>recs('site').sort((a,b)=>a.created-b.created);
 const site=id=>mem.rec.get(id)||{name:''};
-const curSite=()=>mem.rec.get(meta().cur)||sites()[0];
+const curSite=()=>(siteOv&&mem.rec.get(siteOv))||mem.rec.get(meta().cur)||sites()[0];
 
 /* ---------- small ui helpers ---------- */
 let tT;function toast(m,ms=2600){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tT);if(ms)tT=setTimeout(()=>t.classList.remove('on'),ms)}
@@ -412,7 +416,7 @@ const safeName=s=>String(s).replace(/[\\/:*?"<>|]/g,'_');
 /* ---------- routing ---------- */
 const VIEWS={home:vHome,daily:vDaily,checks:vChecks,defect:vDefects,plan:vPlans};
 function go(v){if(location.hash!=='#'+v)location.hash=v;else render()}
-function render(){const v=(location.hash||'#home').slice(1);const s=curSite();$('#siteName').textContent=s?s.name:'';$('#app').innerHTML=(idb?'':'<div class="warnbar">這個瀏覽器不讓本頁存資料，關掉後資料會消失。請改用 Safari 或 Chrome 開啟，或記得先「備份」。</div>')+(VIEWS[v]||vHome)();window.scrollTo(0,0)}
+function render(){const v=(location.hash||'#home').slice(1);const s=curSite();$('#siteName').textContent=s?s.name:'';$('#app').innerHTML='<button id="cloudBar" data-act="gIn" hidden></button>'+(idb?'':'<div class="warnbar">這個瀏覽器不讓本頁存資料，關掉後資料會消失。請改用 Safari 或 Chrome 開啟，或記得先「備份」。</div>')+(VIEWS[v]||vHome)();window.scrollTo(0,0);updCloud()}
 addEventListener('hashchange',render);
 
 /* ---------- home ---------- */
@@ -420,7 +424,7 @@ const HAT='<svg viewBox="0 0 200 150" aria-hidden="true"><ellipse cx="100" cy="1
 function vHome(){const s=curSite();const d=recs('daily').filter(r=>r.site===s.id);const tr=d.find(r=>r.date===today());const cks=recs('check').filter(r=>r.site===s.id);const fails=recs('defect').filter(x=>x.site===s.id&&x.status==='open').length;
 return `<section class="hero"><div><h1>${esc(s.name)}</h1><p>今天 ${rocLong(today())}${tr?'':'・今天還沒寫紀錄'}</p><div class="stats"><div><b>${tr?wTotal(tr):'—'}</b><span>今日出工</span></div><div><b>${d.length}</b><span>每日紀錄</span></div><div><b>${cks.length}</b><span>檢查表</span></div><div class="${fails?'bad':''}"><b>${fails}</b><span>未改善缺失</span></div></div></div>${HAT}</section>
 <section class="tools">${TOOLS.map(([id,n,dsc,soon])=>`<button class="tool ${soon?'soon':''}" data-act="${soon?'soon':'nav'}" data-v="${id}" data-n="${n}"><span class="ic"><svg viewBox="0 0 24 24">${ICON[id]}</svg></span><span><b>${n} ${soon?'<span class="tag">下一版</span>':''}</b><small>${dsc}</small></span><span class="go">›</span></button>`).join('')}</section>
-<p class="note">資料只存在這支手機的瀏覽器裡，不會上傳雲端，沒網路也能用。換手機或清除瀏覽器資料前，請先按右上角「備份」。</p>`}
+<p class="note">${s.drive&&cloudOn()?`資料先存在這支手機，沒網路也能用；有網路時自動上傳到雲端資料夾「${esc(s.drive.name)}」。`:'資料存在這支手機的瀏覽器裡，沒網路也能用。按右上角「雲端」可設定這個工地的雲端資料夾，有網路時自動上傳；或用「備份」下載備份檔。'}</p>`}
 
 /* ---------- daily ---------- */
 const wTotal=r=>(r.workers||[]).reduce((n,w)=>n+(+w.n||0),0);
@@ -467,7 +471,7 @@ async function exportXlsx(list,from,to){toast('Excel 產生中…',0);try{await 
  rows.push([],['合計','','','','',list.reduce((n,r)=>n+wTotal(r),0)]);
  const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:11},{wch:5},{wch:9},{wch:9},{wch:22},{wch:8},{wch:22},{wch:40},{wch:30},{wch:30},{wch:7},{wch:10}];
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'每日紀錄');const buf=XLSX.write(wb,{type:'array',bookType:'xlsx'});
- await saveFile(safeName(`${s.name}-每日紀錄-${rocShort(from).replace(/\//g,'')}-${rocShort(to).replace(/\//g,'')}.xlsx`),new Blob([buf]))}
+ const xn=safeName(`${s.name}-每日紀錄-${rocShort(from).replace(/\//g,'')}-${rocShort(to).replace(/\//g,'')}.xlsx`),xb=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});await saveFile(xn,xb);queueExport(xn,xb)}
 function rangeModal(mode){const t=today();modal(`<h3>${mode==='pdf'?'區間列印／PDF':'匯出 Excel'}</h3><div class="f2"><label>從<input type="date" id="rFrom" value="${t.slice(0,8)}01"></label><label>到<input type="date" id="rTo" value="${t}"></label></div><div class="quick"><button data-act="rQuick" data-q="m0">本月</button><button data-act="rQuick" data-q="m1">上個月</button><button data-act="rQuick" data-q="w">近 7 天</button></div><div class="mbtns"><button class="btn" data-act="mclose">取消</button><button class="btn pri" data-act="rGo" data-mode="${mode}">確定</button></div>`)}
 
 /* ---------- checks ---------- */
@@ -760,23 +764,147 @@ function renderPv(){const p=pv;$('#pv').innerHTML=`<div class="shead"><button cl
 <div class="pvwrap"><div class="pvpages" id="pvPages">${p.build(p.lang)}</div></div>`;p.ready=hydrate($('#pv'));fitPv()}
 function fitPv(){const w=$('#pvPages');if(!w)return;const k=Math.min(1,(w.parentElement.clientWidth-20)/794);w.style.transform=`scale(${k})`;w.parentElement.style.height=(w.scrollHeight*k+60)+'px';w.style.marginLeft=k<1?'0':'auto'}
 addEventListener('resize',fitPv);
-async function makePdf(){toast('PDF 產生中，請稍候…',0);try{await Promise.all([loadScript(CDN.h2c),loadScript(CDN.pdf)])}catch(e){return toast(e.message)}await pv.ready;
+async function pdfFrom(pages){await Promise.all([loadScript(CDN.h2c),loadScript(CDN.pdf)]);
  const {jsPDF}=window.jspdf;const pdf=new jsPDF({unit:'mm',format:'a4',compress:true});const host=document.createElement('div');host.className='pdfhost';document.body.append(host);let first=true;
- try{for(const pg of document.querySelectorAll('#pvPages .page')){const cl=pg.cloneNode(true);host.replaceChildren(cl);await Promise.all([...cl.querySelectorAll('img')].map(i=>i.decode?i.decode().catch(()=>{}):0));
+ try{for(const pg of pages){const cl=pg.cloneNode(true);host.replaceChildren(cl);await Promise.all([...cl.querySelectorAll('img')].map(i=>i.decode?i.decode().catch(()=>{}):0));
   const cv=await html2canvas(cl,{scale:2,backgroundColor:'#fff',logging:false});const ph=Math.floor(cv.width*297/210);
   for(let y=0;y<cv.height;y+=ph){const h=Math.min(ph,cv.height-y);if(h<40&&y>0)break;const c2=document.createElement('canvas');c2.width=cv.width;c2.height=h;const g=c2.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c2.width,h);g.drawImage(cv,0,y,cv.width,h,0,0,cv.width,h);if(!first)pdf.addPage();first=false;pdf.addImage(c2.toDataURL('image/jpeg',.88),'JPEG',0,0,210,h*210/cv.width)}}
-  host.remove();await saveFile(safeName(pv.file),pdf.output('blob'))}catch(e){host.remove();toast('PDF 產生失敗：'+(e.message||e))}}
+  return pdf.output('blob')}finally{host.remove()}}
+async function pagesToPdf(html){const box=document.createElement('div');box.className='pdfhost';box.style.zIndex='-1';box.innerHTML=html;document.body.append(box);try{await hydrate(box);return await pdfFrom([...box.querySelectorAll('.page')])}finally{box.remove()}}
+async function makePdf(){toast('PDF 產生中，請稍候…',0);let blob;try{await pv.ready;blob=await pdfFrom(document.querySelectorAll('#pvPages .page'))}catch(e){return toast(/網路/.test(e.message)?e.message:'PDF 產生失敗：'+(e.message||e))}const nm=safeName(pv.file);await saveFile(nm,blob);queueExport(nm,blob)}
 
 /* ---------- sites & backup ---------- */
-function sitesModal(){const cur=curSite();modal(`<h3>切換工地</h3><div class="slist">${sites().map(s=>`<div class="srow ${s.id===cur.id?'on':''}"><button class="sname" data-act="siteUse" data-id="${s.id}"><b>${esc(s.name)}</b><small>${esc(s.company||'')}</small></button><button class="btn sm" data-act="siteEdit" data-id="${s.id}">編輯</button></div>`).join('')}</div><button class="btn" data-act="siteEdit">＋ 新增工地</button><div class="mbtns"><button class="btn" data-act="mclose">關閉</button></div>`)}
-function siteEditModal(id){const s=id?site(id):{name:'',company:''};modal(`<h3>${id?'編輯工地':'新增工地'}</h3><label>工程名稱<input id="sN" value="${esc(s.name)}" placeholder="例：○○新建工程"></label><label>公司／廠商名稱（印在表頭，可空白）<input id="sC" value="${esc(s.company||'')}"></label><div class="mbtns">${id&&sites().length>1?`<button class="btn danger" data-act="siteDel" data-id="${id}">刪除</button>`:''}<button class="btn" data-act="mclose">取消</button><button class="btn pri" data-act="siteSave" data-id="${id||''}">儲存</button></div>`)}
+function sitesModal(){const cur=curSite();modal(`<h3>切換工地</h3><div class="slist">${sites().map(s=>`<div class="srow ${s.id===cur.id?'on':''}"><button class="sname" data-act="siteUse" data-id="${s.id}"><b>${esc(s.name)}</b><small>${esc(s.company||'')}${s.drive&&cloudOn()?`${s.company?'・':''}☁ ${esc(s.drive.name)}`:''}</small></button><button class="btn sm" data-act="siteEdit" data-id="${s.id}">編輯</button></div>`).join('')}</div><button class="btn" data-act="siteEdit">＋ 新增工地</button><div class="mbtns"><button class="btn" data-act="mclose">關閉</button></div>`)}
+function siteEditModal(id){const s=id?site(id):{name:'',company:''};modal(`<h3>${id?'編輯工地':'新增工地'}</h3><label>工程名稱<input id="sN" value="${esc(s.name)}" placeholder="例：○○新建工程"></label><label>公司／廠商名稱（印在表頭，可空白）<input id="sC" value="${esc(s.company||'')}"></label>${id&&cloudOn()?`<div class="cacct"><span>雲端資料夾：<b>${s.drive?'☁ '+esc(s.drive.name):'尚未設定'}</b></span><button class="btn sm" data-act="gPick" data-id="${id}">${s.drive?'更換':'選資料夾'}</button></div>`:''}<div class="mbtns">${id&&sites().length>1?`<button class="btn danger" data-act="siteDel" data-id="${id}">刪除</button>`:''}<button class="btn" data-act="mclose">取消</button><button class="btn pri" data-act="siteSave" data-id="${id||''}">儲存</button></div>`)}
 function backupModal(){const n=recs('daily').length,c=recs('check').length;modal(`<h3>備份與還原</h3><p style="margin:0">資料存在這支手機的瀏覽器裡（每日紀錄 ${n} 筆、檢查表 ${c} 張，含照片）。建議每週下載一次備份檔，存到雲端硬碟或傳給自己。換手機時，在新手機打開本頁按「從備份檔還原」。</p><button class="btn pri" data-act="bkSave">下載備份檔</button><button class="btn" data-act="bkLoad">從備份檔還原</button><div class="mbtns"><button class="btn" data-act="mclose">關閉</button></div>`)}
+
+/* ---------- cloud (Google 雲端硬碟) ---------- */
+const GCFG=window.GCFG||{};
+const cloudOn=()=>!!(GCFG.cid&&GCFG.key&&GCFG.app)&&!inFrame&&location.protocol==='https:';
+const GSCOPE='https://www.googleapis.com/auth/drive.file';
+const SK={daily:'每日紀錄',check:'自主檢查表',defect:'缺失改善',plan:'平面圖巡查'};
+const FOLDER='application/vnd.google-apps.folder';
+let gTok=null;try{gTok=JSON.parse(localStorage.getItem('gtok')||'null')}catch(e){}
+const tokOk=()=>!!(gTok&&gTok.t&&gTok.exp>Date.now()+60000);
+const gWho=()=>gTok&&(gTok.name||gTok.email)||'';
+let siteOv=null,syncing=false,syncMsg='',syncT=null,syncErr='';
+function gLogin(){if(!cloudOn())return toast('這個版本不能登入雲端，請用安裝到手機的版本');if(!navigator.onLine)return toast('目前沒有網路，有網路時再登入');
+ const st=uid();localStorage.setItem('gst',st);localStorage.setItem('gret',location.hash||'#home');const u=new URL('https://accounts.google.com/o/oauth2/v2/auth');
+ const p={client_id:GCFG.cid,redirect_uri:location.origin+location.pathname,response_type:'token',scope:GSCOPE,include_granted_scopes:'true',state:st};const hint=(gTok&&gTok.email)||localStorage.getItem('gmail');if(hint)p.login_hint=hint;
+ for(const k in p)u.searchParams.set(k,p[k]);location.href=u.href}
+function gLogout(){gTok=null;localStorage.removeItem('gtok');toast('已登出 Google（手機裡的資料都還在）');updCloud()}
+/* 登入回來：網址 #access_token=... */
+function gCatch(){const h=location.hash;if(!/access_token=|error=/.test(h))return false;const q=new URLSearchParams(h.slice(1));const ret=localStorage.getItem('gret')||'#home';
+ history.replaceState(null,'',location.pathname+location.search+ret);
+ if(q.get('error')){toast(q.get('error')==='access_denied'?'已取消 Google 登入':'Google 登入失敗：'+q.get('error'),4000);return true}
+ if(q.get('state')!==localStorage.getItem('gst')){toast('登入驗證不符，請再登入一次',4000);return true}
+ if(!(q.get('scope')||'').includes('drive.file')){toast('需要勾選「雲端硬碟」權限才能上傳，請再登入一次',5000);return true}
+ gTok={t:q.get('access_token'),exp:Date.now()+(+q.get('expires_in')||3600)*1000,email:(gTok&&gTok.email)||'',name:(gTok&&gTok.name)||''};localStorage.setItem('gtok',JSON.stringify(gTok));return true}
+async function gWhoAmI(){try{const a=await gApi('about?fields=user(displayName,emailAddress)');if(a&&a.user){const ch=gTok.email&&gTok.email!==a.user.emailAddress;gTok.email=a.user.emailAddress||'';gTok.name=a.user.displayName||'';localStorage.setItem('gtok',JSON.stringify(gTok));if(gTok.email)localStorage.setItem('gmail',gTok.email);return ch}}catch(e){}return false}
+async function gApi(path,opt={}){if(!tokOk())throw Object.assign(new Error('請先登入 Google'),{auth:1});
+ const r=await fetch((path.startsWith('http')?'':'https://www.googleapis.com/drive/v3/')+path,{...opt,headers:{Authorization:'Bearer '+gTok.t,...(opt.headers||{})}});
+ if(r.status===401){gTok.exp=0;localStorage.setItem('gtok',JSON.stringify(gTok));throw Object.assign(new Error('Google 登入已過期'),{auth:1})}
+ if(!r.ok){let m='';try{const j=await r.json();m=j.error&&j.error.message||''}catch(e){}throw Object.assign(new Error('雲端硬碟回應 '+r.status+(m?'：'+m:'')),{code:r.status})}
+ return opt.raw?r.blob():r.status===204?null:r.json()}
+const DQ='supportsAllDrives=true';
+const gq=s=>String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+async function gList(parent,extra=''){const out=[];let pt='';do{const q=encodeURIComponent(`'${parent}' in parents and trashed=false${extra}`);const j=await gApi(`files?q=${q}&fields=nextPageToken,files(id,name,mimeType)&pageSize=1000&corpora=allDrives&includeItemsFromAllDrives=true&${DQ}${pt?'&pageToken='+pt:''}`);out.push(...j.files);pt=j.nextPageToken}while(pt);return out}
+async function gFolder(name,parent){const f=(await gList(parent,` and mimeType='${FOLDER}' and name='${gq(name)}'`))[0];if(f)return f.id;
+ return (await gApi(`files?fields=id&${DQ}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,mimeType:FOLDER,parents:[parent]})})).id}
+async function gPut(name,parent,blob,id){const b='gb'+uid();const meta=id?{name}:{name,parents:[parent]};
+ const body=new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${blob.type||'application/octet-stream'}\r\n\r\n`,blob,`\r\n--${b}--`]);
+ const u=`https://www.googleapis.com/upload/drive/v3/files${id?'/'+id:''}?uploadType=multipart&fields=id&${DQ}`;
+ try{return (await gApi(u,{method:id?'PATCH':'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body})).id}catch(e){if(id&&e.code===404)return gPut(name,parent,blob);throw e}}
+const d2b=d=>{const [h,b]=String(d).split(',');const mt=(h.match(/data:([^;]+)/)||[])[1]||'image/jpeg';const s=atob(b);const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return new Blob([a],{type:mt})};
+const b2d=b=>new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(f.result);f.onerror=rej;f.readAsDataURL(b)});
+const hashOf=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)+s.length.toString(36)};
+const recHash=r=>hashOf(JSON.stringify(r));
+/* 每個工地的上傳狀態（記在手機） */
+const stOf=sid=>mem.rec.get('sync_'+sid);
+async function syncState(s){let st=stOf(s.id);const who=gTok.email||'?';
+ if(!st||st.folder!==s.drive.id||st.acct!==who){st={id:'sync_'+s.id,kind:'sync',site:s.id,folder:s.drive.id,acct:who,root:'',sub:{},done:{},f:{},err:{}}}
+ if(!st.root){syncMsg='建立「'+s.name+'」的上傳資料夾…';updCloud();st.root=await gFolder('工地工具箱-'+safeName(gTok.name||gTok.email||'上傳'),s.drive.id);st.sub={};st.f={};
+  /* 換手機或重設時，先找回之前上傳過的檔案，避免重複 */
+  for(const k of [...Object.values(SK),'照片','資料'])st.sub[k]=await gFolder(k,st.root);
+  for(const it of await gList(st.sub['照片'])){const m=it.name.match(/-(p[a-z0-9]+)\.\w+$/);if(m)st.f['p:'+m[1]]=it.id}
+  for(const it of await gList(st.sub['資料'])){const m=it.name.match(/^(.+)\.json$/);if(m)st.f['j:'+m[1]]=it.id}
+  await dbPut('rec',st)}
+ return st}
+const syncKinds=Object.keys(SK);
+function siteRecs(sid){return [...mem.rec.values()].filter(r=>r.site===sid&&syncKinds.includes(r.kind))}
+function pendingOf(s){if(!s.drive)return 0;const st=stOf(s.id);const ok=st&&st.folder===s.drive.id&&st.acct===(gTok&&gTok.email||st.acct);return siteRecs(s.id).filter(r=>!(ok&&st.done[r.id]===recHash(r))&&!(ok&&(st.err[r.id]||{}).h===recHash(r)&&st.err[r.id].n>=3)).length}
+let obCount=0;
+async function obAll(){if(!idb)return [];try{return await tx('outbox','readonly',s=>s.getAll())}catch(e){return []}}
+async function pendingAll(){const ob=await obAll();obCount=ob.length;return sites().reduce((n,s)=>n+pendingOf(s),0)+ob.length}
+function recDate(r){return (r.kind==='defect'?r.found:r.date)||today()}
+function recPdf(r){const s=site(r.site),d=recDate(r).replace(/-/g,'');
+ if(r.kind==='daily')return {name:`${s.name}-工地每日紀錄-${rocShort(r.date).replace(/\//g,'')}.pdf`,build:()=>pagesDaily([r])};
+ if(r.kind==='check')return {name:`${s.name}-${r.fmt?(r.loc?r.loc+'-':'')+r.name[0]:r.name[0]+'自主檢查表'}-${d}-${r.id.slice(-4)}.pdf`,build:()=>pagesCheck(r,'zh')};
+ if(r.kind==='defect')return {name:`${s.name}-缺失改善通知單-${(r.title||'').slice(0,20)}-${d}-${r.id.slice(-4)}.pdf`,build:()=>pagesDefects([r])};
+ return {name:`${s.name}-平面圖巡查-${r.name||''}-${d}-${r.id.slice(-4)}.pdf`,build:()=>pagesPlan(r)}}
+async function upRec(s,st,r){const h=recHash(r);
+ for(const pid of photoIds(r)){const k='p:'+pid;if(!pid||st.f[k])continue;const data=await getPhoto(pid);if(!data)continue;const bl=d2b(data);st.f[k]=await gPut(`${recDate(r).replace(/-/g,'')}-${SK[r.kind]}-${pid}.${bl.type==='image/png'?'png':'jpg'}`,st.sub['照片'],bl);await dbPut('rec',st)}
+ const info={app:'site-toolbox',v:1,site:s.name,by:gTok.email,at:new Date().toISOString(),rec:r};
+ st.f['j:'+r.id]=await gPut(r.id+'.json',st.sub['資料'],new Blob([JSON.stringify(info)],{type:'application/json'}),st.f['j:'+r.id]);
+ const pd=recPdf(r);siteOv=r.site;let html;try{html=pd.build()}finally{siteOv=null}
+ const blob=await pagesToPdf(html);st.f['d:'+r.id]=await gPut(safeName(pd.name),st.sub[SK[r.kind]],blob,st.f['d:'+r.id]);
+ st.done[r.id]=h;delete st.err[r.id];await dbPut('rec',st)}
+function syncSoon(ms=2500){if(!cloudOn())return;clearTimeout(syncT);syncT=setTimeout(()=>syncNow(),ms)}
+async function syncNow(manual){if(!cloudOn()||syncing)return;if(!navigator.onLine){syncMsg='沒有網路，資料先存在手機，有網路時自動上傳';updCloud();return}
+ if(!tokOk()){updCloud();if(manual)gLogin();return}
+ if(draft||!$('#pv').hidden||!$('#modal').hidden&&!$('#cloudBox')){syncSoon(8000);return}
+ syncing=true;syncErr='';let n=0;
+ try{if(!gTok.email)await gWhoAmI();
+  for(const s of sites()){if(!s.drive)continue;const st=await syncState(s);
+   for(const r of siteRecs(s.id)){const h=recHash(r);if(st.done[r.id]===h)continue;const e=st.err[r.id];if(e&&e.h===h&&e.n>=3&&!manual)continue;
+    if(draft||!$('#pv').hidden){syncing=false;syncSoon(8000);return}
+    syncMsg=`上傳中：${s.name}・${SK[r.kind]}（已完成 ${n}）`;updCloud();
+    try{await upRec(s,st,r);n++}catch(e){if(e.auth||e.code===403&&/insufficient|scope/i.test(e.message))throw e;const pe=st.err[r.id];st.err[r.id]={h,n:(pe&&pe.h===h?pe.n:0)+1,m:String(e.message||e)};await dbPut('rec',st);syncErr=e.message||String(e)}}}
+  for(const o of await obAll()){const s=site(o.site);if(!s.drive)continue;const st=await syncState(s);if(!st.sub['匯出檔案'])st.sub['匯出檔案']=await gFolder('匯出檔案',st.root);
+   syncMsg=`上傳匯出檔：${o.name}`;updCloud();await gPut(o.name,st.sub['匯出檔案'],o.blob);await dbPut('rec',st);try{await tx('outbox','readwrite',x=>x.delete(o.id))}catch(e){}n++}
+  syncMsg=n?`已上傳 ${n} 筆（${new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'})}）`:'雲端已是最新';if(manual||n)toast(syncErr?'部分上傳失敗：'+syncErr:syncMsg,3500)}
+ catch(e){syncMsg=e.auth?'Google 登入已過期，點「登入」後繼續上傳':'上傳暫停：'+(e.message||e);if(manual)toast(syncMsg,4000)}
+ finally{syncing=false;updCloud()}}
+async function queueExport(name,blob){if(!cloudOn())return;const s=curSite();if(!s.drive||!idb)return;try{await tx('outbox','readwrite',x=>x.put({id:'o'+uid(),site:s.id,name,blob,t:Date.now()}));syncSoon(1500)}catch(e){}}
+let cloudN=0;
+async function updCloud(){const b=$('#cloudBtn');if(!b)return;cloudN=cloudOn()?await pendingAll():0;const on=cloudOn()&&sites().some(s=>s.drive);
+ b.querySelector('i').textContent=cloudN||'';b.classList.toggle('warn',on&&!!cloudN&&!syncing);b.classList.toggle('spin',syncing);
+ const bar=$('#cloudBar');if(bar){const need=on&&cloudN&&!tokOk()&&navigator.onLine;bar.hidden=!need;bar.textContent=need?`有 ${cloudN} 筆還沒上傳雲端，點這裡登入 Google 繼續上傳`:''}
+ const m=$('#cloudBox');if(m)m.innerHTML=cloudBody()}
+function cloudBody(){if(!cloudOn())return `<p style="margin:0">${inFrame?'這裡是預覽版，不能連雲端。請用手機開「安裝版」網址（加到主畫面那個），在那裡登入 Google 後就能上傳。':'雲端上傳還在設定中（需要 Google 登入設定），完成後這裡就能使用。'}</p>`;
+ const cur=curSite();
+ return `<div class="cacct">${tokOk()?`<span>已登入：<b>${esc(gWho()||'Google 帳號')}</b></span><button class="btn sm" data-act="gOut">登出</button>`:`<span>${gTok&&gTok.email?esc(gTok.email)+'（登入已過期）':'尚未登入 Google'}</span><button class="btn sm pri" data-act="gIn">用 Google 登入</button>`}</div>
+<p class="hint">資料一律先存手機，沒網路照常用；有網路且已登入時自動上傳到各工地自己的資料夾（只新增，不會改動資料夾裡原有的檔案）。Google 登入每次約 1 小時有效，過期後點一下登入就會把還沒傳的補上。</p>
+<div class="slist">${sites().map(s=>{const p=pendingOf(s);return `<div class="srow ${s.id===cur.id?'on':''}"><div class="sname"><b>${esc(s.name)}</b><small>${s.drive?`☁ ${esc(s.drive.name)}${p?`・待上傳 ${p} 筆`:'・已同步'}`:'尚未設定雲端資料夾'}</small></div><button class="btn sm" data-act="gPick" data-id="${s.id}">${s.drive?'更換':'選資料夾'}</button></div>`}).join('')}</div>
+${obCount?`<p class="hint">另有 ${obCount} 個匯出的 PDF／Excel 等待上傳。</p>`:''}
+<p class="hint" id="syncMsg">${esc(syncing?syncMsg:(syncMsg||(navigator.onLine?'':'目前沒有網路')))}</p>
+<div class="btns"><button class="btn pri" data-act="gSync" ${syncing?'disabled':''}>${syncing?'上傳中…':'立即上傳'}</button>${tokOk()&&cur.drive?'<button class="btn" data-act="gRestore">從雲端拿回我的資料</button>':''}</div>`}
+function cloudModal(){modal(`<h3>雲端上傳（Google 雲端硬碟）</h3><div id="cloudBox" style="display:grid;gap:12px">${cloudBody()}</div><div class="mbtns"><button class="btn" data-act="mclose">關閉</button></div>`);updCloud()}
+async function pickFolder(sid){if(!cloudOn())return cloudModal();if(!tokOk()){localStorage.setItem('gpick',sid);return gLogin()}
+ toast('開啟雲端硬碟…',0);try{await loadScript('https://apis.google.com/js/api.js');await new Promise((res,rej)=>gapi.load('picker',{callback:res,onerror:rej,timeout:15000,ontimeout:rej}))}catch(e){return toast('需要網路才能選資料夾')}
+ toast('',1);closeModal();const P=google.picker;
+ const vShared=new P.DocsView(P.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setEnableDrives(true);
+ const vMine=new P.DocsView(P.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setParent('root');
+ new P.PickerBuilder().setTitle(`選擇「${site(sid).name}」要上傳的資料夾`).addView(vShared).addView(vMine).enableFeature(P.Feature.SUPPORT_DRIVES).setLocale('zh-TW')
+  .setOAuthToken(gTok.t).setDeveloperKey(GCFG.key).setAppId(GCFG.app).setOrigin(location.origin)
+  .setCallback(async d=>{const a=d[P.Response.ACTION];if(a===P.Action.CANCEL)return cloudModal();if(a!==P.Action.PICKED)return;const f=d[P.Response.DOCUMENTS][0];
+   if(f[P.Document.MIME_TYPE]&&f[P.Document.MIME_TYPE]!==FOLDER)return toast('請選資料夾，不是檔案');
+   await dbPut('rec',{...site(sid),drive:{id:f[P.Document.ID],name:f[P.Document.NAME]||'資料夾',url:f[P.Document.URL]||''}});toast('已設定：'+(f[P.Document.NAME]||'資料夾'));render();cloudModal();syncSoon(800)}).build().setVisible(true)}
+async function restoreCloud(){const s=curSite();if(!s.drive||!tokOk())return;if(!(await ask(`把你之前用這個 Google 帳號上傳到「${s.drive.name}」的資料拿回這支手機？已有的同一筆以雲端為準，不會刪除手機裡其他資料。`,'拿回來')))return;
+ try{syncing=true;toast('讀取雲端資料…',0);if(!gTok.email)await gWhoAmI();const st=await syncState(s);const js=await gList(st.sub['資料']);let n=0,np=0;
+  for(const it of js){const j=JSON.parse(await (await gApi(`files/${it.id}?alt=media&${DQ}`,{raw:1})).text());const r=j&&j.rec;if(!r||!r.id||!syncKinds.includes(r.kind))continue;r.site=s.id;
+   for(const pid of photoIds(r)){if(!pid||await getPhoto(pid))continue;const fid=st.f['p:'+pid];if(!fid)continue;await dbPut('photo',{id:pid,data:await b2d(await gApi(`files/${fid}?alt=media&${DQ}`,{raw:1})),t:Date.now()});np++}
+   await dbPut('rec',r);st.done[r.id]=recHash(r);n++;toast(`已拿回 ${n}/${js.length} 筆…`,0)}
+  await dbPut('rec',st);toast(`完成：拿回 ${n} 筆資料、${np} 張照片`,4000)}catch(e){toast('拿回失敗：'+(e.message||e),4000)}finally{syncing=false;closeModal();render()}}
+addEventListener('online',()=>{syncMsg='';syncSoon(1500)});addEventListener('offline',()=>updCloud());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncSoon(1500)});
 
 /* ---------- events ---------- */
 const A={
 nav:b=>go(b.dataset.v),home:()=>go('home'),
 soon:b=>toast(b.dataset.n+'：規劃中，會在下一版加入'),
 sites:sitesModal,backup:backupModal,mclose:closeModal,
+cloud:cloudModal,gIn:gLogin,gOut:gLogout,gPick:b=>pickFolder(b.dataset.id),gSync:()=>syncNow(true),gRestore:restoreCloud,
 askOk:()=>{const r=askRes;askRes=null;closeModal();r&&r(true)},
 siteUse:async b=>{await setMeta({cur:b.dataset.id});closeModal();render()},
 siteEdit:b=>siteEditModal(b.dataset.id),
@@ -883,11 +1011,13 @@ document.addEventListener('change',e=>{if(e.target.id==='pvLang'){pv.lang=e.targ
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden)closeModal()});
 
 /* ---------- start ---------- */
-(async()=>{await openDB();try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+(async()=>{const back=gCatch();await openDB();try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
  for(const r of await dbAll('rec'))mem.rec.set(r.id,r);
  for(const c of recs('check'))if(!c.defs&&Object.values(c.res||{}).some(r=>r&&(r.r==='x'||r.r==='fix'))){try{await syncDefects(c);await dbPut('rec',c)}catch(e){}}
  if(!sites().length){const s={id:'s'+uid(),kind:'site',name:'我的工地',company:'',created:Date.now()};await dbPut('rec',s);await setMeta({cur:s.id})}
- render()})();
+ render();
+ if(cloudOn()&&back&&tokOk()){const ch=await gWhoAmI();if(ch)toast('已換成另一個 Google 帳號：'+gTok.email,3500);const pk=localStorage.getItem('gpick');localStorage.removeItem('gpick');if(pk&&mem.rec.get(pk))pickFolder(pk);else cloudModal()}
+ syncSoon(1500)})();
 }
 </script>
 <script>if("serviceWorker"in navigator){addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").then(r=>{r.addEventListener("updatefound",()=>{const w=r.installing;w&&w.addEventListener("statechange",()=>{if(w.state==="installed"&&navigator.serviceWorker.controller){const b=document.createElement("div");b.textContent="有新版本，點這裡更新";b.style.cssText="position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:9999;background:#1b1c19;color:#f2b705;padding:14px;border-radius:10px;font-weight:700;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.3)";b.onclick=()=>location.reload();document.body.append(b)}})})}).catch(()=>{})})}</script>
