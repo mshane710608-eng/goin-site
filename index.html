@@ -237,6 +237,15 @@ details.more{border:1px solid var(--line);border-radius:12px;padding:6px 10px}de
 .pt.ba{margin-bottom:12px}.pt.ba th{width:50%}.pt.ba th.lft{text-align:left}.pt.ba td.pimg{height:300px;text-align:center;vertical-align:middle}.pt.ba td.pimg img{max-width:100%;max-height:290px}
 .pt.q1 th{width:auto}.pt.q1 td.tall{height:120px;vertical-align:top;line-height:1.7;position:relative}.pt.q1 td .rt{text-align:right;margin-top:6px}
 .btn.sm.lnk{justify-self:start}
+.layrow{border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:8px;background:var(--soft)}
+.layrow .lh{display:flex;gap:8px;align-items:center}.layrow .lh input[data-lyn]{flex:1;min-width:0}
+.layrow .chk{display:flex;align-items:center;gap:4px;font-size:14px;color:var(--ink);white-space:nowrap}.layrow .chk input{width:22px;height:22px}
+.cols{display:flex;flex-wrap:wrap;gap:6px}.cols .sw{width:38px;height:38px;border-radius:10px;border:2px solid var(--line);background:var(--c);font-size:12px;color:var(--mute)}.cols .sw.on{outline:3px solid var(--y);outline-offset:1px;border-color:var(--k)}
+.layrow .op{display:flex;align-items:center;gap:8px;font-size:14px}.layrow .op input{flex:1}
+.adj{display:grid;gap:8px;border-top:1px dashed var(--line);padding-top:8px}.adj .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pad{display:grid;grid-template-columns:repeat(3,48px);gap:4px}.pad button,.adj .row button.b{width:48px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:18px;font-weight:700}
+.plmap img.lay{position:absolute;pointer-events:none;max-width:none}.plmap.adjm{touch-action:none;outline:3px dashed var(--y)}
+.page .plprint img.lay{position:absolute;max-width:none;max-height:none}
 .pdfhost{position:fixed;left:-12000px;top:0;width:794px;background:#fff}
 @media print{
  body{background:#fff}
@@ -364,7 +373,7 @@ const TOOLS=[
 ['insp','查驗紀錄表','設計值／實測值・初驗／複驗','soon']];
 const L={proj:['工程名稱','Tên công trình','Project'],form:['檢查表','Phiếu kiểm tra','Checklist'],loc:['檢查位置','Vị trí kiểm tra','Location'],date:['檢查日期','Ngày kiểm tra','Date'],stage:['檢查時機','Thời điểm kiểm tra','Stage'],st0:['施工前','Trước thi công','Before work'],st1:['施工中','Trong thi công','During work'],st2:['施工完成','Hoàn thành','Completed'],no:['項次','STT','No.'],item:['檢查項目','Hạng mục kiểm tra','Inspection item'],std:['規定標準','Tiêu chuẩn','Standard'],act:['實際檢查情形','Tình trạng thực tế','Actual condition'],res:['檢查結果','Kết quả','Result'],o:['合格','Đạt','Pass'],x:['不合格','Không đạt','Fail'],na:['不適用','Không áp dụng','N/A'],hold:['檢驗停留點：合格後才能進行下一步','Điểm dừng kiểm tra: đạt mới làm bước tiếp theo','Hold point: proceed only after passing'],insp:['檢查人員','Người kiểm tra','Inspector'],mgr:['工地主任','Chỉ huy trưởng','Site manager'],pno:['照片編號','Số ảnh','Photo No.'],pdate:['拍照日期','Ngày chụp','Photo date'],page:['頁次','Trang','Page']};
 const LANGS=[['zh','中文'],['vi','Tiếng Việt'],['zhvi','中越對照 / Song ngữ'],['en','English'],['zhen','中英對照 / Bilingual']];
-const CDN={h2c:'vendor/html2canvas.min.js',pdf:'vendor/jspdf.umd.min.js',xlsx:'vendor/xlsx.full.min.js'};
+const CDN={h2c:'vendor/html2canvas.min.js',pdf:'vendor/jspdf.umd.min.js',xlsx:'vendor/xlsx.full.min.js',pdfjs:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'};
 
 /* ---------- storage ---------- */
 let idb=null;
@@ -385,13 +394,14 @@ const curSite=()=>mem.rec.get(meta().cur)||sites()[0];
 /* ---------- small ui helpers ---------- */
 let tT;function toast(m,ms=2600){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tT);if(ms)tT=setTimeout(()=>t.classList.remove('on'),ms)}
 function modal(html){const m=$('#modal');m.innerHTML=`<div class="mcard" role="dialog" aria-modal="true">${html}</div>`;m.hidden=false;const f=m.querySelector('input:not([type=checkbox]),textarea');if(f&&!f.value)setTimeout(()=>f.focus(),50)}
-function closeModal(){$('#modal').hidden=true;$('#modal').innerHTML='';if(askRes){askRes(false);askRes=null}}
+function closeModal(){$('#modal').hidden=true;$('#modal').innerHTML='';if(askRes){askRes(false);askRes=null}if(pgRes){const r=pgRes;pgRes=null;r(0)}}
+let pgRes=null;
 let askRes=null;
 function ask(msg,ok='確定',danger){return new Promise(r=>{modal(`<p style="margin:0;font-size:17px">${esc(msg)}</p><div class="mbtns"><button class="btn" data-act="mclose">取消</button><button class="btn ${danger?'danger':'pri'}" data-act="askOk">${esc(ok)}</button></div>`);askRes=r})}
 function pickFiles(accept,multiple){return new Promise(res=>{const i=document.createElement('input');i.type='file';i.accept=accept;i.multiple=!!multiple;i.style.display='none';i.onchange=()=>{res([...i.files]);i.remove()};document.body.append(i);i.click()})}
 function shrink(file,max=1600,q=.72){return new Promise((res,rej)=>{const url=URL.createObjectURL(file);const im=new Image();im.onload=()=>{let w=im.naturalWidth,h=im.naturalHeight;const k=Math.min(1,max/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(im,0,0,w,h);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',q))};im.onerror=()=>{URL.revokeObjectURL(url);rej()};im.src=url})}
 async function addPhotos(files){const out=[];if(files.length)toast('照片處理中…',0);for(const f of files){try{const data=await shrink(f);const id='p'+uid();const t=Date.now();await dbPut('photo',{id,data,t});out.push({id,t});added.push(id)}catch(e){toast('有一張照片無法讀取')}}if(files.length)toast(`已加入 ${out.length} 張照片`);return out}
-function hydrate(root){return Promise.all([...root.querySelectorAll('img[data-pid]')].map(async im=>{if(im.src)return;const d=await getPhoto(im.dataset.pid);if(d)im.src=d}))}
+function hydrate(root){return Promise.all([...[...root.querySelectorAll('img[data-pid]')].map(async im=>{if(im.src)return;const d=await getPhoto(im.dataset.pid);if(d)im.src=d}),...[...root.querySelectorAll('img[data-lpid]')].map(async im=>{if(im.src)return;const d=await layerSrc(im.dataset.lpid,im.dataset.lcol||'',im.dataset.ltr==='1');if(d)im.src=d})])}
 const loaded={};function loadScript(src){return loaded[src]||(loaded[src]=new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>{delete loaded[src];rej(new Error('需要網路才能第一次載入此功能'))};document.head.append(s)}))}
 let dlNS=null;const dlP=(async()=>{try{if(window.claude&&claude.use)dlNS=await claude.use('downloads')}catch(e){}})();
 async function saveFile(name,data){await Promise.race([dlP,new Promise(r=>setTimeout(r,1500))]);
@@ -424,7 +434,7 @@ return `<div class="vhead"><button class="back" data-act="nav" data-v="home">‹
 let draft=null,dirty=false,added=[],removed=[],edKind=null;
 function newDaily(date){const s=curSite();return {id:'d'+uid(),kind:'daily',site:s.id,date,wAm:'晴',wPm:'晴',workers:[{t:'',n:''}],machines:[],work:'',issue:'',next:'',photos:[],writer:meta().writer||'',isNew:true}}
 function openEditor(kind,rec){edKind=kind;draft=clone(rec);dirty=false;added=[];removed=[];$('#sheet').hidden=false;document.body.style.overflow='hidden';renderEd();$('#sheet').scrollTop=0}
-function renderEd(){const y=$('#sheet').scrollTop;$('#sheet').innerHTML=({daily:edDaily,check:edCheck,defect:edDefect,plan:edPlan}[edKind]||edCheck)();hydrate($('#sheet'));$('#sheet').scrollTop=y}
+function renderEd(){const y=$('#sheet').scrollTop;const w=$('.plwrap'),wl=w?w.scrollLeft:0,wt=w?w.scrollTop:0;$('#sheet').innerHTML=({daily:edDaily,check:edCheck,defect:edDefect,plan:edPlan}[edKind]||edCheck)();hydrate($('#sheet')).then(()=>{const i=$('#plMap img');return i&&i.decode?i.decode().catch(()=>{}):0}).then(()=>{const w2=$('.plwrap');if(w2&&(wl||wt)){w2.scrollLeft=wl;w2.scrollTop=wt}});$('#sheet').scrollTop=y}
 async function closeEditor(force){if(!force&&dirty&&!(await ask('還沒儲存，確定要離開嗎？','不儲存離開',true)))return;if(!force){for(const id of added)await dbDel('photo',id)}$('#sheet').hidden=true;$('#sheet').innerHTML='';document.body.style.overflow='';draft=null;render()}
 const opt=(arr,v)=>(arr.includes(v)||!v?arr:[v,...arr]).map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('');
 const phGrid=(list,scope,i)=>`<div class="pgrid">${list.map((p,j)=>`<div class="ph"><img data-pid="${p.id}" alt="照片 ${j+1}" data-act="phView"><button class="del" data-act="phDel" data-scope="${scope}" data-i="${i}" data-j="${j}" aria-label="刪除照片">✕</button>${scope==='daily'?`<input placeholder="說明" data-cap="${j}" value="${esc(p.cap||'')}">`:''}</div>`).join('')}<button class="addp" data-act="phAdd" data-scope="${scope}" data-i="${i}">＋ 拍照<br>或選照片</button></div>`;
@@ -682,22 +692,57 @@ function pageQrp(d){const s=curSite();const b=box=>box?'☑':'☐';const ok=d.st
 let plZoom=1,pinJ=0;
 function vPlans(){const list=recs('plan').filter(p=>p.site===curSite().id).sort((a,b)=>(b.upd||0)-(a.upd||0));
  return `<div class="vhead"><button class="back" data-act="nav" data-v="home">‹ 首頁</button><h2>平面圖巡查筆記</h2></div>
-<div class="panel"><p class="hint">上傳平面圖（拍照或截圖都可以），巡查時在圖上點一下就能記問題、拍照，需要時一鍵轉成缺失追蹤。</p><div class="btns"><button class="btn pri" data-act="plNew">＋ 上傳平面圖</button></div></div>
+<div class="panel"><p class="hint">上傳平面圖（PDF、圖片、拍照都可以，最多疊 4 張圖層），巡查時在圖上點一下就能記問題、拍照，需要時一鍵轉成缺失追蹤。</p><div class="btns"><button class="btn pri" data-act="plNew">＋ 上傳平面圖</button></div></div>
 <div class="list">${list.length?list.map(p=>{const o=p.pins.filter(x=>x.status!=='ok').length;return `<button class="dfrow" data-act="plOpen" data-id="${p.id}"><span class="plth"><img data-pid="${p.img}" alt=""></span><span class="cn"><b>${esc(p.name)}</b><small>點位 ${p.pins.length} 個${o?`・<span class="od">待處理 ${o}</span>`:''}</small><small>${slash(p.date)}</small></span><span class="go">›</span></button>`}).join(''):'<div class="empty">還沒有平面圖。按「＋ 上傳平面圖」開始。</div>'}</div>`}
-function edPlan(){const p=draft;return `<div class="shead"><button class="btn sm" data-act="edClose" aria-label="關閉">✕</button><div><h3>${esc(p.name||'平面圖')}</h3><small>點圖上任一處新增點位・點位 ${p.pins.length} 個</small></div><button class="btn sm" data-act="plPreview">預覽／列印</button><button class="btn pri" data-act="plSave">儲存</button></div>
+function edPlan(){const p=draft;return `<div class="shead"><button class="btn sm" data-act="edClose" aria-label="關閉">✕</button><div><h3>${esc(p.name||'平面圖')}</h3><small>${plAdj>0?'微調圖層中：拖曳或用方向鍵對齊':'點圖上任一處新增點位'}・點位 ${p.pins.length} 個</small></div><button class="btn sm" data-act="plPreview">預覽／列印</button><button class="btn pri" data-act="plSave">儲存</button></div>
 <div class="sbody"><div class="f2"><label>圖名<input data-f="name" value="${esc(p.name)}" placeholder="例：3F 空調平面圖"></label><label>巡查日期<input type="date" data-f="date" value="${p.date}"></label></div>
 <div class="zbar"><span>縮放</span>${[1,2,3].map(z=>`<button class="${plZoom===z?'on':''}" data-act="plZ" data-z="${z}">${z===1?'全圖':z+' 倍'}</button>`).join('')}</div>
-<div class="plwrap"><div class="plmap" id="plMap" style="width:${plZoom*100}%"><img data-pid="${p.img}" alt="平面圖" draggable="false" data-act="plTap">${p.pins.map((x,j)=>`<button class="pin ${x.status==='ok'?'ok':''}" style="left:${x.x}%;top:${x.y}%" data-act="pinOpen" data-j="${j}" aria-label="點位 ${x.n}">${x.n}</button>`).join('')}</div></div>
-<div class="list">${p.pins.map((x,j)=>`<button class="dfrow" data-act="pinOpen" data-j="${j}"><span class="pin st ${x.status==='ok'?'ok':''}">${x.n}</span><span class="cn"><b>${esc(x.note||'（未填說明）')}</b><small>${x.status==='ok'?'已處理':'待處理'}・照片 ${(x.photos||[]).length}${x.def?'・已轉缺失':''}</small></span><span class="go">›</span></button>`).join('')}</div>
+<div class="plwrap"><div class="plmap ${plAdj>0?'adjm':''}" id="plMap" style="width:${plZoom*100}%">${plLayers(p).map((l,j)=>layImg(l,j)).join('')}${p.pins.map((x,j)=>`<button class="pin ${x.status==='ok'?'ok':''}" style="left:${x.x}%;top:${x.y}%" data-act="pinOpen" data-j="${j}" aria-label="點位 ${x.n}">${x.n}</button>`).join('')}</div></div>
+<div class="list">${layPanel(p)}
+${p.pins.map((x,j)=>`<button class="dfrow" data-act="pinOpen" data-j="${j}"><span class="pin st ${x.status==='ok'?'ok':''}">${x.n}</span><span class="cn"><b>${esc(x.note||'（未填說明）')}</b><small>${x.status==='ok'?'已處理':'待處理'}・照片 ${(x.photos||[]).length}${x.def?'・已轉缺失':''}</small></span><span class="go">›</span></button>`).join('')}</div>
 ${p.isNew?'':'<button class="btn danger" data-act="plDel">刪除這張平面圖</button>'}</div>`}
 function pinModal(j){pinJ=j;const x=draft.pins[j];modal(`<h3>點位 ${x.n}</h3><label>問題／說明<textarea id="pinN" placeholder="例：風管吊架間距過大">${esc(x.note||'')}</textarea></label><div class="seg">${[['open','待處理'],['ok','已處理']].map(([k,n])=>`<button class="${(x.status||'open')===k?'on':''}" data-act="pinSt" data-j="${j}" data-k="${k}">${n}</button>`).join('')}</div><div id="pinPh">${phGrid(x.photos||[],'pin',j)}</div><div class="mbtns"><button class="btn danger" data-act="pinDel" data-j="${j}">刪除點位</button>${x.def?'<span class="hint">已轉成缺失</span>':`<button class="btn" data-act="pinDef" data-j="${j}">轉成缺失追蹤</button>`}<button class="btn pri" data-act="pinOk" data-j="${j}">完成</button></div>`);hydrate($('#modal')||document)}
 const syncPin=j=>{const e=$('#pinN');if(e&&draft&&draft.pins[j])draft.pins[j].note=e.value};
-function pagesPlan(p){const s=curSite();const pages=[];
- pages.push(`${coH()}<h1>平面圖巡查紀錄</h1><table class="pt hd"><colgroup><col style="width:110px"><col><col style="width:110px"><col style="width:26%"></colgroup><tr><th>工程名稱</th><td>${esc(s.name)}</td><th>巡查日期</th><td>${rocD(p.date)}</td></tr><tr><th>圖名</th><td colspan="3">${esc(p.name)}</td></tr></table><div class="plprint"><img data-pid="${p.img}" alt="">${p.pins.map(x=>`<span class="pin ${x.status==='ok'?'ok':''}" style="left:${x.x}%;top:${x.y}%">${x.n}</span>`).join('')}</div>`);
+function pagesPlan(p){const s=curSite();plLayers(p);const pages=[];
+ pages.push(`${coH()}<h1>平面圖巡查紀錄</h1><table class="pt hd"><colgroup><col style="width:110px"><col><col style="width:110px"><col style="width:26%"></colgroup><tr><th>工程名稱</th><td>${esc(s.name)}</td><th>巡查日期</th><td>${rocD(p.date)}</td></tr><tr><th>圖名</th><td colspan="3">${esc(p.name)}</td></tr></table>${(()=>{const on=plLayers(p).filter(l=>l.on);return on.length>1||on.some(l=>l.col)?`<p class="legend2">圖層：${on.map(l=>`<span style="color:${l.col||'#000'}">■</span> ${esc(l.name)}`).join('　')}</p>`:''})()}<div class="plprint">${plLayers(p).map((l,j)=>layImg(l,j,1)).join('')}${p.pins.map(x=>`<span class="pin ${x.status==='ok'?'ok':''}" style="left:${x.x}%;top:${x.y}%">${x.n}</span>`).join('')}</div>`);
  const per=16;for(let k=0;k<p.pins.length;k+=per)pages.push(`${coH()}<h1>巡查點位一覽</h1><table class="pt is"><colgroup><col style="width:60px"><col><col style="width:16%"><col style="width:12%"></colgroup><thead><tr><th>點位</th><th>問題／說明</th><th>狀態</th><th>照片</th></tr></thead><tbody>${p.pins.slice(k,k+per).map(x=>`<tr><td class="c">${x.n}</td><td>${esc(x.note||'')}</td><td class="c">${x.status==='ok'?'已處理':'待處理'}${x.def?'<br>（已轉缺失）':''}</td><td class="c">${(x.photos||[]).length}</td></tr>`).join('')}</tbody></table>`);
  const ent=p.pins.flatMap(x=>(x.photos||[]).map(ph=>({x,ph})));
  for(let k=0;k<ent.length;k+=3)pages.push(`${coH()}<table class="pt phrow">${ent.slice(k,k+3).map(e=>`<tr><td class="pimg"><img data-pid="${e.ph.id}" alt=""></td><td class="pinfo"><table class="pi"><tr><th>點位</th><td>${e.x.n}</td></tr><tr><th>說明</th><td>${esc(e.x.note||'')}</td></tr><tr><th>拍照日期</th><td>${slash(ymd(new Date(e.ph.t)))}</td></tr></table></td></tr>`).join('')}</table>`);
  return pages.map((h,i)=>`<div class="page iso">${h}<div class="ft"><span>${esc(s.name)}</span><span>頁次 ${i+1} / ${pages.length}</span></div></div>`).join('')}
+
+
+/* plan layers */
+const LCOLS=[['','原色'],['#000000','黑'],['#d32f2f','紅'],['#1565c0','藍'],['#2e7d32','綠'],['#ef6c00','橘'],['#7b1fa2','紫'],['#8a8a8a','灰']];
+let plAdj=-1,plStep=1;
+const plLayers=p=>{if(!p.layers)p.layers=[{pid:p.img,name:'底圖',col:'',x:0,y:0,s:1,op:1,on:true}];return p.layers};
+const lyCache=new Map();
+async function layerSrc(pid,col,tr){const raw=await getPhoto(pid);if(!raw||(!col&&!tr))return raw;const key=pid+'|'+col+'|'+(tr?1:0);if(lyCache.has(key))return lyCache.get(key);
+ const im=new Image();im.src=raw;await (im.decode?im.decode():new Promise(r=>im.onload=r));const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const g=c.getContext('2d');g.drawImage(im,0,0);const d=g.getImageData(0,0,c.width,c.height),a=d.data;
+ const R=col?parseInt(col.slice(1,3),16):0,G=col?parseInt(col.slice(3,5),16):0,B=col?parseInt(col.slice(5,7),16):0;
+ for(let k=0;k<a.length;k+=4){const l=.3*a[k]+.59*a[k+1]+.11*a[k+2];const al=Math.min(255,Math.max(0,(250-l)*1.5));if(col){a[k]=R;a[k+1]=G;a[k+2]=B}a[k+3]=al}
+ g.putImageData(d,0,0);const out=c.toDataURL('image/png');if(lyCache.size>12)lyCache.delete(lyCache.keys().next().value);lyCache.set(key,out);return out}
+function askPage(n){return new Promise(r=>{modal(`<h3>這個 PDF 有 ${n} 頁</h3><label>要用第幾頁？<input id="pgN" type="number" inputmode="numeric" min="1" max="${n}" value="1"></label><div class="mbtns"><button class="btn" data-act="mclose">取消</button><button class="btn pri" data-act="pgOk" data-n="${n}">確定</button></div>`);pgRes=r})}
+async function pdfToImg(f){await loadScript(CDN.pdfjs);const lib=window.pdfjsLib;lib.GlobalWorkerOptions.workerSrc=CDN.pdfjs.replace('pdf.min.js','pdf.worker.min.js');
+ const doc=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;let n=1;if(doc.numPages>1){toast('',1);n=await askPage(doc.numPages);if(!n)return null}toast('PDF 轉換中…',0);
+ const pg=await doc.getPage(n);const v0=pg.getViewport({scale:1});const k=Math.min(5,3000/Math.max(v0.width,v0.height));const v=pg.getViewport({scale:k});const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:g,viewport:v}).promise;return c.toDataURL('image/jpeg',.85)}
+async function loadPlanFile(){const [f]=await pickFiles('image/*,application/pdf,.pdf');if(!f)return null;const pdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name);toast(pdf?'讀取 PDF 中…':'平面圖處理中…',0);let data;
+ try{data=pdf?await pdfToImg(f):await shrink(f,2600,.8)}catch(e){toast(pdf?'PDF 無法讀取'+(e&&/網路/.test(e.message)?'（第一次使用 PDF 需要網路）':'，請確認檔案沒有加密'):'這個檔案無法讀取，請用 JPG／PNG 圖片或 PDF');return null}
+ if(!data){toast('已取消',1200);return null}const id='p'+uid();await dbPut('photo',{id,data,t:Date.now()});toast('',1);return {id,name:f.name.replace(/\.[^.]+$/,'')}}
+function layImg(l,j,print){if(!l.on&&j)return '';const st=j?`left:${l.x}%;top:${l.y}%;width:${l.s*100}%;opacity:${l.op}`:`opacity:${l.on?l.op:0}`;return `<img ${j?'class="lay"':print?'':'data-act="plTap" draggable="false"'} data-lj="${j}" data-lpid="${l.pid}" data-lcol="${l.col}" data-ltr="${j||l.col?1:0}" style="${st}" alt="${j?'':'平面圖'}">`}
+function layPanel(p){const Ls=plLayers(p);return `<fieldset><legend>圖層（${Ls.length}/4）</legend><p class="hint">第 1 層是基準圖，點位以它為準。疊上去的圖層白色底會自動變透明，可換顏色、調透明度、微調位置和大小來對齊。</p>
+${Ls.map((l,j)=>`<div class="layrow"><div class="lh"><label class="chk"><input type="checkbox" data-act="lyOn" data-j="${j}" ${l.on?'checked':''}>顯示</label><input data-lyn="${j}" value="${esc(l.name)}" placeholder="圖層名稱">${j?`<button class="btn sm" data-act="lyAdj" data-j="${plAdj===j?-1:j}">${plAdj===j?'完成':'微調位置'}</button><button class="x1" data-act="lyDel" data-j="${j}" aria-label="刪除圖層">✕</button>`:'<small class="hint">基準圖</small>'}</div>
+<div class="cols">${LCOLS.map(([c,n])=>`<button class="sw ${l.col===c?'on':''}" style="--c:${c||'#fff'}" data-act="lyCol" data-j="${j}" data-c="${c}" aria-label="${n}" title="${n}">${c?'':'原'}</button>`).join('')}</div>
+<label class="op">透明度<input type="range" min="10" max="100" step="5" value="${Math.round(l.op*100)}" data-lyo="${j}"><span id="lyo${j}">${Math.round(l.op*100)}%</span></label>
+${plAdj===j?`<div class="adj"><div class="row"><span>每次移動</span><div class="seg sm">${[[.1,'細 0.1%'],[1,'粗 1%']].map(([v,n])=>`<button class="${plStep===v?'on':''}" data-act="lyStep" data-v="${v}">${n}</button>`).join('')}</div></div>
+<div class="row"><div class="pad"><span></span><button data-act="lyMv" data-j="${j}" data-dx="0" data-dy="-1" aria-label="上">↑</button><span></span><button data-act="lyMv" data-j="${j}" data-dx="-1" data-dy="0" aria-label="左">←</button><button data-act="lyMv" data-j="${j}" data-dx="0" data-dy="1" aria-label="下">↓</button><button data-act="lyMv" data-j="${j}" data-dx="1" data-dy="0" aria-label="右">→</button></div>
+<div><div class="row">大小 <button class="b" data-act="lySc" data-j="${j}" data-d="-1" aria-label="縮小">－</button><b>${(l.s*100).toFixed(1)}%</b><button class="b" data-act="lySc" data-j="${j}" data-d="1" aria-label="放大">＋</button></div><small class="hint">位置 X ${l.x.toFixed(1)}%・Y ${l.y.toFixed(1)}%</small></div></div>
+<div class="row"><small class="hint">也可以直接在圖上拖曳這個圖層。</small><button class="btn sm" data-act="lyReset" data-j="${j}">位置歸零</button></div></div>`:''}</div>`).join('')}
+${Ls.length<4?'<button class="btn" data-act="lyAdd">＋ 疊加圖層（圖片或 PDF）</button>':''}</fieldset>`}
+/* drag layer while adjusting */
+let lyDrag=null;
+document.addEventListener('pointerdown',e=>{if(plAdj<1||!draft||edKind!=='plan')return;const m=e.target.closest('#plMap');if(!m||e.target.closest('.pin'))return;const l=draft.layers[plAdj];if(!l)return;const r=m.getBoundingClientRect();lyDrag={x0:e.clientX,y0:e.clientY,lx:l.x,ly:l.y,w:r.width,h:(m.querySelector('img[data-lj="0"]')||m).getBoundingClientRect().height,id:e.pointerId,moved:false};try{m.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault()});
+document.addEventListener('pointermove',e=>{if(!lyDrag||e.pointerId!==lyDrag.id)return;const l=draft.layers[plAdj];l.x=+(lyDrag.lx+(e.clientX-lyDrag.x0)/lyDrag.w*100).toFixed(2);l.y=+(lyDrag.ly+(e.clientY-lyDrag.y0)/lyDrag.h*100).toFixed(2);lyDrag.moved=true;const im=$(`#plMap img[data-lj="${plAdj}"]`);if(im){im.style.left=l.x+'%';im.style.top=l.y+'%'}});
+document.addEventListener('pointerup',e=>{if(!lyDrag)return;const mv=lyDrag.moved;lyDrag=null;if(mv){dirty=true;renderEd()}});
 
 /* ---------- signature ---------- */
 function sigModal(w){modal(`<h3>${sigLbl(w)}簽名</h3><canvas class="sig" id="sigC"></canvas><div class="mbtns"><button class="btn" data-act="sigClear">清除</button><button class="btn" data-act="mclose">取消</button><button class="btn pri" data-act="sigDone" data-w="${w}">完成</button></div>`);
@@ -788,9 +833,19 @@ dfSrc:async()=>{const id=draft.src.c;await closeEditor();if(!draft&&mem.rec.get(
 dfPreview:()=>{const d=clone(draft);openPreview({title:'缺失改善通知單',build:()=>pagesDefects([d]),file:`${curSite().name}-缺失改善通知單-${today().replace(/-/g,'')}.pdf`})},
 dfPrint:()=>{const list=dfList().filter(d=>dfFilter==='all'||d.status===dfFilter).sort((a,b)=>a.found.localeCompare(b.found));if(!list.length)return toast('這個分類沒有缺失可以列印');openPreview({title:`缺失改善通知單（${list.length} 件）`,build:()=>pagesDefects(list),file:`${curSite().name}-缺失改善通知單-${today().replace(/-/g,'')}.pdf`})},
 dfQrp:()=>{const d=clone(draft);openPreview({title:'品質異常處理單',build:()=>pageQrp(d),file:`${curSite().name}-品質異常處理單-${d.found.replace(/-/g,'')}.pdf`})},
-plNew:async()=>{const [f]=await pickFiles('image/*');if(!f)return;toast('平面圖處理中…',0);let data;try{data=await shrink(f,2600,.8)}catch(e){return toast('這個檔案無法讀取。請用 JPG／PNG 圖片；PDF 圖面請先截圖')}const id='p'+uid();await dbPut('photo',{id,data,t:Date.now()});plZoom=1;openEditor('plan',{id:'l'+uid(),kind:'plan',site:curSite().id,name:f.name.replace(/\.[^.]+$/,''),date:today(),img:id,pins:[],isNew:true});added.push(id);dirty=true;toast('點圖上任一處新增點位')},
-plOpen:b=>{plZoom=1;openEditor('plan',mem.rec.get(b.dataset.id))},
-plTap:(b,e)=>{const r=b.getBoundingClientRect();if(!r.width)return;const x=Math.min(100,Math.max(0,(e.clientX-r.left)/r.width*100)),y=Math.min(100,Math.max(0,(e.clientY-r.top)/r.height*100));const n=draft.pins.reduce((a,p)=>Math.max(a,p.n),0)+1;draft.pins.push({id:'n'+uid(),n,x:+x.toFixed(2),y:+y.toFixed(2),note:'',status:'open',photos:[]});dirty=true;renderEd();pinModal(draft.pins.length-1)},
+plNew:async()=>{const r=await loadPlanFile();if(!r)return;plZoom=1;plAdj=-1;openEditor('plan',{id:'l'+uid(),kind:'plan',site:curSite().id,name:r.name,date:today(),img:r.id,layers:[{pid:r.id,name:r.name,col:'',x:0,y:0,s:1,op:1,on:true}],pins:[],isNew:true});added.push(r.id);dirty=true;toast('點圖上任一處新增點位')},
+pgOk:b=>{const n=+b.dataset.n;const v=Math.min(n,Math.max(1,parseInt(($('#pgN')||{}).value)||1));const r=pgRes;pgRes=null;closeModal();r&&r(v)},
+lyAdd:async()=>{if(plLayers(draft).length>=4)return toast('最多 4 個圖層');const r=await loadPlanFile();if(!r)return;added.push(r.id);const cs=['#d32f2f','#1565c0','#2e7d32'];draft.layers.push({pid:r.id,name:r.name,col:cs[(draft.layers.length-1)%3],x:0,y:0,s:1,op:.85,on:true});plAdj=draft.layers.length-1;dirty=true;renderEd();toast('已疊上圖層，可拖曳或用方向鍵對齊')},
+lyOn:b=>{draft.layers[+b.dataset.j].on=b.checked;dirty=true;renderEd()},
+lyCol:b=>{draft.layers[+b.dataset.j].col=b.dataset.c;dirty=true;renderEd()},
+lyAdj:b=>{plAdj=+b.dataset.j;renderEd()},
+lyStep:b=>{plStep=+b.dataset.v;renderEd()},
+lyMv:b=>{const l=draft.layers[+b.dataset.j];l.x=+(l.x+b.dataset.dx*plStep).toFixed(2);l.y=+(l.y+b.dataset.dy*plStep).toFixed(2);dirty=true;renderEd()},
+lySc:b=>{const l=draft.layers[+b.dataset.j];l.s=Math.max(.05,+(l.s+b.dataset.d*plStep/100).toFixed(4));dirty=true;renderEd()},
+lyReset:b=>{Object.assign(draft.layers[+b.dataset.j],{x:0,y:0,s:1});dirty=true;renderEd()},
+lyDel:async b=>{const j=+b.dataset.j;if(!(await ask(`刪除圖層「${draft.layers[j].name}」？`,'刪除',true)))return;const [l]=draft.layers.splice(j,1);removed.push(l.pid);plAdj=-1;dirty=true;renderEd()},
+plOpen:b=>{plZoom=1;plAdj=-1;openEditor('plan',mem.rec.get(b.dataset.id))},
+plTap:(b,e)=>{if(plAdj>0)return;const r=b.getBoundingClientRect();if(!r.width)return;const x=Math.min(100,Math.max(0,(e.clientX-r.left)/r.width*100)),y=Math.min(100,Math.max(0,(e.clientY-r.top)/r.height*100));const n=draft.pins.reduce((a,p)=>Math.max(a,p.n),0)+1;draft.pins.push({id:'n'+uid(),n,x:+x.toFixed(2),y:+y.toFixed(2),note:'',status:'open',photos:[]});dirty=true;renderEd();pinModal(draft.pins.length-1)},
 plZ:b=>{plZoom=+b.dataset.z;renderEd()},
 pinOpen:b=>pinModal(+b.dataset.j),
 pinSt:b=>{const j=+b.dataset.j;syncPin(j);draft.pins[j].status=b.dataset.k;dirty=true;pinModal(j)},
@@ -811,7 +866,7 @@ pvPrint:()=>{try{window.print()}catch(e){toast('這裡無法直接列印，請�
 bkSave:async()=>{toast('備份檔產生中…',0);const data={app:'site-toolbox',v:1,at:new Date().toISOString(),rec:[...mem.rec.values()],photo:await dbAll('photo')};await saveFile(`工地工具箱備份-${today().replace(/-/g,'')}.json`,new Blob([JSON.stringify(data)]))},
 bkLoad:async()=>{const [f]=await pickFiles('.json,application/json');if(!f)return;let d;try{d=JSON.parse(await f.text())}catch(e){return toast('檔案無法讀取')}if(!d||d.app!=='site-toolbox')return toast('這不是工地工具箱的備份檔');if(!(await ask(`備份檔有 ${d.rec.length} 筆資料、${d.photo.length} 張照片。還原後會合併到目前資料，同一筆以備份檔為準。要還原嗎？`,'還原')))return;toast('還原中…',0);for(const p of d.photo)await dbPut('photo',p);for(const r of d.rec)await dbPut('rec',r);toast('還原完成');render()}
 };
-const photoIds=r=>r.kind==='daily'?(r.photos||[]).map(p=>p.id):r.kind==='check'?Object.values(r.res||{}).flatMap(x=>(x&&x.photos||[]).map(p=>p.id)):r.kind==='defect'?[...(r.before||[]),...(r.after||[])].map(p=>p.id):r.kind==='plan'?[r.img,...(r.pins||[]).flatMap(x=>(x.photos||[]).map(p=>p.id))]:[];
+const photoIds=r=>r.kind==='daily'?(r.photos||[]).map(p=>p.id):r.kind==='check'?Object.values(r.res||{}).flatMap(x=>(x&&x.photos||[]).map(p=>p.id)):r.kind==='defect'?[...(r.before||[]),...(r.after||[])].map(p=>p.id):r.kind==='plan'?[...new Set([r.img,...(r.layers||[]).map(l=>l.pid)])].concat((r.pins||[]).flatMap(x=>(x.photos||[]).map(p=>p.id))):[];
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;if(e.target===$('#modal'))return;const f=A[b.dataset.act];if(f){if(b.tagName!=='INPUT')e.preventDefault();f(b,e)}});
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal'&&!askRes)closeModal()});
 document.addEventListener('input',e=>{const t=e.target;if(!draft||!t.closest('#sheet'))return;
@@ -820,6 +875,8 @@ document.addEventListener('input',e=>{const t=e.target;if(!draft||!t.closest('#s
  else if(t.dataset.cap!=null){draft.photos[+t.dataset.cap].cap=t.value;dirty=true}
  else if(t.dataset.ckn!=null){const i=+t.dataset.ckn;(draft.res[i]=draft.res[i]||{}).note=t.value;dirty=true}
  else if(t.dataset.disp){(draft.disp=draft.disp||{k:[],o:'',a:''}).o=t.value;dirty=true}
+ else if(t.dataset.lyn!=null){draft.layers[+t.dataset.lyn].name=t.value;dirty=true}
+ else if(t.dataset.lyo!=null){const j=+t.dataset.lyo,l=draft.layers[j];l.op=t.value/100;dirty=true;const o=$('#lyo'+j);if(o)o.textContent=t.value+'%';const im=$(`#plMap img[data-lj="${j}"]`);if(im)im.style.opacity=j||l.on?l.op:0}
  else if(t.dataset.md){(draft.mdisp=Object.assign(clone(MD0),draft.mdisp||{}))[t.dataset.md]=t.value;dirty=true}
  else if(t.dataset.sign){draft.sig[t.dataset.sign].name=t.value;dirty=true}});
 document.addEventListener('change',e=>{if(e.target.id==='pvLang'){pv.lang=e.target.value;renderPv()}});
