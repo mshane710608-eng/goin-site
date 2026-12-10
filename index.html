@@ -302,6 +302,12 @@ details.more{border:1px solid var(--line);border-radius:12px;padding:6px 10px}de
  .pvpages .page.iso{min-height:297mm;padding:9mm 10mm 16mm}.pvpages .page .ft{left:10mm;right:10mm;bottom:6mm}
  @page{size:A4;margin:0}
 }
+.dni{border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:8px;margin-bottom:10px;background:var(--card)}
+.dnr{display:flex;gap:8px;align-items:end}.dnr label{flex:1}.dnr select{width:100%}
+.dnck{display:flex;gap:8px;align-items:flex-start;font-size:15px}.dnck input{width:22px;height:22px;flex:none;margin-top:2px}
+details.ocrt{border:1px solid var(--line);border-radius:12px;padding:6px 10px;background:var(--card)}details.ocrt summary{min-height:40px;display:flex;align-items:center;font-weight:700;cursor:pointer}details.ocrt pre{white-space:pre-wrap;font-size:13px;max-height:320px;overflow:auto;margin:6px 0}
+.page.dnp h1{margin:6px 0 10px}.page.dnp .dnimg{margin-top:10px;height:860px;display:flex;align-items:center;justify-content:center;border:1px solid #999}.page.dnp .dnimg img{max-width:100%;max-height:100%;object-fit:contain}
+
 </style>
 </head>
 <body>
@@ -690,10 +696,12 @@ insp:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
 qr:'<path d="M3 17l5-5 4 3 8-8"/><path d="M3 21h18"/><circle cx="8" cy="12" r="1"/><circle cx="12" cy="15" r="1"/>',
 defect:'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
 plan:'<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+dn:'<path d="M2 7h11v9H2zM13 10h4l3 3v3h-7z"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/>',
 ws:'<path d="M4 16a8 8 0 0116 0"/><path d="M2 16h20v3H2z"/><path d="M10 8.3V5h4v3.3"/>'};
 const TOOLS=[
 ['daily','工地每日紀錄','天氣・出工人數・機具・今日施作・異常待處理・照片・PDF／Excel'],
 ['checks','自主檢查表','逐項 ○ ✕ ／・檢驗停留點・照片・手寫簽名・中越英列印'],
+['dn','設備材料進廠檢驗','拍廠商送貨單・自動辨識品名規格數量・帶入進料檢驗單・照片存檔上雲端'],
 ['ws','工安表單','工具箱會議・每日安全檢查・作業申請單・作業檢點表・簽名・PDF'],
 ['defect','缺失改善追蹤','不合格項目自動列管・限期改善・改善前後照片・通知單'],
 ['plan','平面圖巡查筆記','在平面圖上點位置記問題與照片・一鍵轉缺失'],
@@ -761,7 +769,7 @@ return `<div class="vhead"><button class="back" data-act="nav" data-v="home">‹
 let draft=null,dirty=false,added=[],removed=[],edKind=null;
 function newDaily(date){const s=curSite();return {id:'d'+uid(),kind:'daily',site:s.id,date,wAm:'晴',wPm:'晴',workers:[{t:'',n:''}],machines:[],work:'',issue:'',next:'',photos:[],writer:meta().writer||'',isNew:true}}
 function openEditor(kind,rec){edKind=kind;draft=clone(rec);dirty=false;added=[];removed=[];$('#sheet').hidden=false;document.body.style.overflow='hidden';renderEd();$('#sheet').scrollTop=0}
-function renderEd(){const y=$('#sheet').scrollTop;const w=$('.plwrap'),wl=w?w.scrollLeft:0,wt=w?w.scrollTop:0;$('#sheet').innerHTML=({daily:edDaily,check:edCheck,defect:edDefect,plan:edPlan,ws:edWs}[edKind]||edCheck)();hydrate($('#sheet')).then(()=>{const i=$('#plMap img');return i&&i.decode?i.decode().catch(()=>{}):0}).then(()=>{const w2=$('.plwrap');if(w2&&(wl||wt)){w2.scrollLeft=wl;w2.scrollTop=wt}});$('#sheet').scrollTop=y}
+function renderEd(){const y=$('#sheet').scrollTop;const w=$('.plwrap'),wl=w?w.scrollLeft:0,wt=w?w.scrollTop:0;$('#sheet').innerHTML=({daily:edDaily,check:edCheck,defect:edDefect,plan:edPlan,ws:edWs,dn:edDn}[edKind]||edCheck)();hydrate($('#sheet')).then(()=>{const i=$('#plMap img');return i&&i.decode?i.decode().catch(()=>{}):0}).then(()=>{const w2=$('.plwrap');if(w2&&(wl||wt)){w2.scrollLeft=wl;w2.scrollTop=wt}});$('#sheet').scrollTop=y}
 async function closeEditor(force){if(!force&&dirty&&!(await ask('還沒儲存，確定要離開嗎？','不儲存離開',true)))return;if(!force){for(const id of added)await dbDel('photo',id)}$('#sheet').hidden=true;$('#sheet').innerHTML='';document.body.style.overflow='';draft=null;render()}
 const opt=(arr,v)=>(arr.includes(v)||!v?arr:[v,...arr]).map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('');
 const phGrid=(list,scope,i)=>`<div class="pgrid">${list.map((p,j)=>`<div class="ph"><img data-pid="${p.id}" alt="照片 ${j+1}" data-act="phView"><button class="del" data-act="phDel" data-scope="${scope}" data-i="${i}" data-j="${j}" aria-label="刪除照片">✕</button>${scope==='daily'?`<input placeholder="說明" data-cap="${j}" value="${esc(p.cap||'')}">`:''}</div>`).join('')}<button class="addp" data-act="phAdd" data-scope="${scope}" data-i="${i}">＋ 拍照<br>或選照片</button></div>`;
@@ -944,7 +952,7 @@ function isoPages(c,m){const s=site(c.site);ensureSig(c);const lb=(k,inl)=>T3(L[
  N=chunks.length+phPages;const pages=chunks.map((ch,ci)=>({h:build(ch,ci+1,ci===chunks.length-1),p:ci+1}));
  const head=`<table class="pt"><tr><th>${lb('proj')}</th><td colspan="3">${esc(s.name)}</td></tr><tr><th>${lb('form')}</th><td colspan="3">${T3(c.title||c.name,m)}</td></tr><tr><th>${lb('loc')}</th><td>${esc(c.loc||c.trItem||c.mname||'')}</td><th>${lb('date')}</th><td>${dt(c.date)}</td></tr></table>`;
  for(let k=0;k<ent.length;k+=3)pages.push({h:`${coh}${head}<table class="pt phrow">${ent.slice(k,k+3).map((e,j)=>`<tr><td class="pimg"><img data-pid="${e.p.id}" alt=""></td><td class="pinfo"><table class="pi"><tr><th>${lb('pno')}</th><td>${k+j+1}</td></tr><tr><th>${lb('item')}</th><td>${num(e.it)} ${T3(e.it.t,m)}</td></tr><tr><th>${lb('res')}</th><td>${{o:'○ '+lb('o'),x:'╳ '+lb('x'),na:'／ '+lb('na'),fix:'✓ '+lb('fix')}[rr(e.i)]||''}</td></tr><tr><th>${lb('pdate')}</th><td>${slash(ymd(new Date(e.p.t)))}</td></tr></table></td></tr>`).join('')}</table>`,p:chunks.length+k/3+1});
- return pages.map(x=>`<div class="page iso">${x.h}${foot(x.p)}</div>`).join('')}
+ return pages.map(x=>`<div class="page iso">${x.h}${foot(x.p)}</div>`).join('')+dnPages(c)}
 
 /* ---------- 進料檢驗單 (QRP081001) ---------- */
 CATS.push(['進料檢驗單','Phiếu kiểm tra vật tư đầu vào','Incoming inspection']);BUILTIN.push(...MI_TPL);
@@ -1159,11 +1167,12 @@ function pendingOf(s){if(!s.drive)return 0;const st=stOf(s.id);const ok=st&&st.f
 let obCount=0;
 async function obAll(){if(!idb)return [];try{return await tx('outbox','readonly',s=>s.getAll())}catch(e){return []}}
 async function pendingAll(){const ob=await obAll();obCount=ob.length;return sites().reduce((n,s)=>n+pendingOf(s),0)+ob.length}
-function recDate(r){return (r.kind==='defect'?r.found:r.date)||today()}
+function recDate(r){return (r.kind==='defect'?r.found:r.kind==='dn'?r.ddate||r.date:r.date)||today()}
 function recPdf(r){const s=site(r.site),d=recDate(r).replace(/-/g,'');
  if(r.kind==='daily')return {name:`${s.name}-工地每日紀錄-${rocShort(r.date).replace(/\//g,'')}.pdf`,build:()=>pagesDaily([r])};
  if(r.kind==='check')return {name:`${s.name}-${r.fmt?(r.loc?r.loc+'-':'')+r.name[0]:r.name[0]+'自主檢查表'}-${d}-${r.id.slice(-4)}.pdf`,build:()=>pagesCheck(r,'zh')};
  if(isWsK(r.kind))return {name:wsFile(r).replace(/\.pdf$/,'')+`-${r.id.slice(-4)}.pdf`,build:()=>wsPages(r)};
+ if(r.kind==='dn')return {name:`${s.name}-進料送貨單-${safeName(r.vendor||'廠商')}${r.no?'-'+safeName(r.no):''}-${(r.ddate||r.date).replace(/-/g,'')}-${r.id.slice(-4)}.pdf`,build:()=>dnRecPages(r)};
  if(r.kind==='defect')return {name:`${s.name}-缺失改善通知單-${(r.title||'').slice(0,20)}-${d}-${r.id.slice(-4)}.pdf`,build:()=>pagesDefects([r])};
  return {name:`${s.name}-平面圖巡查-${r.name||''}-${d}-${r.id.slice(-4)}.pdf`,build:()=>pagesPlan(r)}}
 async function upRec(s,st,r){const h=recHash(r);if(!st.sub[SK[r.kind]]){st.sub[SK[r.kind]]=await gFolder(SK[r.kind],st.root);await dbPut('rec',st)}
@@ -1318,7 +1327,7 @@ pvPrint:()=>{try{window.print()}catch(e){toast('這裡無法直接列印，請�
 bkSave:async()=>{toast('備份檔產生中…',0);const data={app:'site-toolbox',v:1,at:new Date().toISOString(),rec:[...mem.rec.values()],photo:await dbAll('photo')};await saveFile(`工地工具箱備份-${today().replace(/-/g,'')}.json`,new Blob([JSON.stringify(data)]))},
 bkLoad:async()=>{const [f]=await pickFiles('.json,application/json');if(!f)return;let d;try{d=JSON.parse(await f.text())}catch(e){return toast('檔案無法讀取')}if(!d||d.app!=='site-toolbox')return toast('這不是工地工具箱的備份檔');if(!(await ask(`備份檔有 ${d.rec.length} 筆資料、${d.photo.length} 張照片。還原後會合併到目前資料，同一筆以備份檔為準。要還原嗎？`,'還原')))return;toast('還原中…',0);for(const p of d.photo)await dbPut('photo',p);for(const r of d.rec)await dbPut('rec',r);toast('還原完成');render()}
 };
-const photoIds=r=>r.kind==='daily'?(r.photos||[]).map(p=>p.id):r.kind==='check'?Object.values(r.res||{}).flatMap(x=>(x&&x.photos||[]).map(p=>p.id)):r.kind==='defect'?[...(r.before||[]),...(r.after||[])].map(p=>p.id):isWsK(r.kind)?[...Object.values(r.res||{}).flatMap(x=>(x&&x.photos||[]).map(p=>p.id)),...(r.photos||[]).map(p=>p.id)]:r.kind==='plan'?[...new Set([r.img,...(r.layers||[]).map(l=>l.pid)])].concat((r.pins||[]).flatMap(x=>(x.photos||[]).map(p=>p.id))):[];
+const photoIds=r=>r.kind==='dn'?(r.photos||[]).map(p=>p.id):r.kind==='daily'?(r.photos||[]).map(p=>p.id):r.kind==='check'?Object.values(r.res||{}).flatMap(x=>(x&&x.photos||[]).map(p=>p.id)):r.kind==='defect'?[...(r.before||[]),...(r.after||[])].map(p=>p.id):isWsK(r.kind)?[...Object.values(r.res||{}).flatMap(x=>(x&&x.photos||[]).map(p=>p.id)),...(r.photos||[]).map(p=>p.id)]:r.kind==='plan'?[...new Set([r.img,...(r.layers||[]).map(l=>l.pid)])].concat((r.pins||[]).flatMap(x=>(x.photos||[]).map(p=>p.id))):[];
 /* ---------- 工安表單 ---------- */
 let wsCat='all';
 const isWsK=k=>k==='ws'||k==='qr';
@@ -1463,7 +1472,7 @@ function wsPages(r){const t=wsTpl(r.tpl);const s=site(r.site);const ch=wsChunks(
    ch.forEach((c,i)=>{const h=hs[i]||0;if(cur.length&&(c.br||used+h>cap)){pages.push(cur.join(''));cur=[];used=0;if(!c.br&&!c.rep&&rep&&rep.blk===c.blk){cur.push(rep.h);used+=rep.hh}}
     if(c.rep)rep={h:c.h,hh:h,blk:c.blk};else if(c.br)rep=null;cur.push(c.h);used+=h});
    if(cur.length)pages.push(cur.join(''))}}catch(e){}
- return pages.map((h,i)=>`<div class="page iso wsp${t.qr?' qrp':''}">${head(i)}${h}${t.qr?`<div class="ft"><span>檔案名稱：${esc(t.file)}</span><span>版本：${esc(t.ver)}</span><span>本表單編號：${esc(t.fno||t.code)}${pages.length>1?`　${i+1}/${pages.length}`:''}</span></div>`:`<div class="ft"><span>${esc(s.name)}</span><span>頁次 ${i+1} / ${pages.length}</span></div>`}</div>`).join('')}
+ return pages.map((h,i)=>`<div class="page iso wsp${t.qr?' qrp':''}">${head(i)}${h}${t.qr?`<div class="ft"><span>檔案名稱：${esc(t.file)}</span><span>版本：${esc(t.ver)}</span><span>本表單編號：${esc(t.fno||t.code)}${pages.length>1?`　${i+1}/${pages.length}`:''}</span></div>`:`<div class="ft"><span>${esc(s.name)}</span><span>頁次 ${i+1} / ${pages.length}</span></div>`}</div>`).join('')+dnPages(r)}
 const wsFile=r=>`${site(r.site).name}-${r.name[0]}${r.loc?'-'+r.loc:''}-${r.date.replace(/-/g,'')}.pdf`;
 /* input */
 document.addEventListener('input',e=>{const t=e.target;if(!draft||!isWsK(draft.kind)||!t.closest('#sheet'))return;const d=t.dataset;
@@ -1560,12 +1569,187 @@ document.addEventListener('input',e=>{const t=e.target;if(!draft||!t.closest('#s
 document.addEventListener('change',e=>{if(e.target.id==='pvLang'){pv.lang=e.target.value;renderPv()}});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden)closeModal()});
 
+/* Google Cloud Vision 文字辨識 + 送貨單欄位規則 */
+async function ocrRead(images){const key=visKey();if(!key)throw Object.assign(new Error('這個版本不能連辨識服務'),{soft:1});
+ const pages=[];
+ for(const d of images){const b64=String(d).split(',')[1];let res;
+  try{res=await fetch('https://vision.googleapis.com/v1/images:annotate?key='+encodeURIComponent(key),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requests:[{image:{content:b64},features:[{type:'DOCUMENT_TEXT_DETECTION'}],imageContext:{languageHints:['zh-Hant','en']}}]})})}
+  catch(e){throw Object.assign(new Error('連不上辨識服務（網路不穩？）'),{soft:1})}
+  let j=null;try{j=await res.json()}catch(e){}
+  const er=(j&&j.error)||(j&&j.responses&&j.responses[0]&&j.responses[0].error);
+  if(!res.ok||er){const m=(er&&er.message)||'';
+   if(/billing/i.test(m))throw new Error('Google Cloud 專案還沒啟用帳單，辨識服務無法使用');
+   if(/has not been used|is disabled|SERVICE_DISABLED/i.test(m))throw new Error('Google Cloud 專案還沒啟用 Cloud Vision API');
+   if(/API key|referer|blocked|not authorized|PERMISSION_DENIED/i.test(m)||res.status===403)throw new Error('API 金鑰沒有開放 Cloud Vision API（金鑰限制要加上它）');
+   if(res.status===429||res.status>=500)throw Object.assign(new Error('辨識服務忙碌中，稍後自動重試'),{soft:1});
+   throw new Error('辨識失敗（'+res.status+(m?'：'+m:'')+'）')}
+  pages.push(j.responses[0].fullTextAnnotation||null)}
+ return dnParse(pages)}
+/* 把 Vision 的字詞框轉成「列 → 格」 */
+function ocrWords(fa){const out=[];if(!fa)return out;
+ for(const pg of fa.pages||[])for(const bl of pg.blocks||[])for(const pa of bl.paragraphs||[])for(const w of pa.words||[]){
+  const t=(w.symbols||[]).map(s=>s.text).join('');const v=((w.boundingBox||{}).vertices||[]).map(p=>({x:p.x||0,y:p.y||0}));if(!t||v.length<4)continue;out.push({t,v})}
+ return out}
+function ocrRows(words){if(!words.length)return [];
+ /* 估計文字方向（照片轉 90° 或歪斜也能排成列） */
+ const ang=words.map(w=>Math.atan2(w.v[1].y-w.v[0].y,w.v[1].x-w.v[0].x)).sort((a,b)=>a-b)[words.length>>1];const ca=Math.cos(-ang),sa=Math.sin(-ang);
+ const ws=words.map(w=>{const p=w.v.map(q=>({x:q.x*ca-q.y*sa,y:q.x*sa+q.y*ca}));const xs=p.map(q=>q.x),ys=p.map(q=>q.y);const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);return {t:w.t,x0,x1,y0,y1,cy:(y0+y1)/2,h:y1-y0}});
+ const mh=ws.map(w=>w.h).sort((a,b)=>a-b)[ws.length>>1]||10;
+ ws.sort((a,b)=>a.cy-b.cy);const rows=[];
+ for(const w of ws){let r=rows.length?rows[rows.length-1]:null;if(!r||Math.abs(w.cy-r.cy)>mh*.55){r={cy:w.cy,ws:[]};rows.push(r)}r.ws.push(w);r.cy=r.ws.reduce((n,x)=>n+x.cy,0)/r.ws.length}
+ return rows.map(r=>{r.ws.sort((a,b)=>a.x0-b.x0);const cells=[];for(const w of r.ws){const c=cells[cells.length-1];if(c&&w.x0-c.x1<mh*.9){c.t+=(/[A-Za-z0-9]$/.test(c.t)&&/^[A-Za-z0-9]/.test(w.t)&&w.x0-c.x1>mh*.25?' ':'')+w.t;c.x1=w.x1}else cells.push({t:w.t,x0:w.x0,x1:w.x1})}
+  cells.forEach(c=>c.cx=(c.x0+c.x1)/2);r.ws.forEach(w=>w.cx=(w.x0+w.x1)/2);return {cy:r.cy,cells,words:r.ws,text:cells.map(c=>c.t).join(' '),mh}})}
+const DN_UNITS='支|個|台|臺|組|只|米|公尺|M|m|捲|卷|箱|片|套|式|PCS|pcs|Pcs|SET|set|EA|ea|顆|條|塊|根|桶|包|盒|批|對|座|件|kg|KG|公斤|本|張|瓶|罐|呎|尺';
+const DN_HDR={name:/品名|名稱|品項|貨品|產品|商品|材料|DESCRIPTION|ITEM/i,spec:/規格|型號|型式|尺寸|說明|SPEC|MODEL|SIZE/i,qty:/數量|數\s*量|QTY|QUANTITY|出貨量|實收/i,unit:/^單位$|UNIT/i,other:/單價|金額|備註|項次|序號|料號|編號|NO\.?$|AMOUNT|PRICE|小計|批號/i};
+const DN_END=/合計|總計|小計|總金額|總額|簽收|收貨人|收貨簽章|驗收|以下空白|以下無|TOTAL|營業稅|稅額/i;
+function dnHeadCols(row){const cols=[];for(const c of row.cells){const t=c.t.replace(/\s/g,'');let k=null;for(const n of ['qty','unit','spec','name','other'])if(DN_HDR[n].test(t)){k=n;break}if(k&&!(k==='name'&&cols.some(x=>x.k==='name')))cols.push({k,cx:c.cx,x0:c.x0,x1:c.x1})}
+ return cols.some(c=>c.k==='name')&&cols.some(c=>c.k==='qty')?cols:null}
+function dnSplitQty(s){const m=String(s).replace(/,/g,'').match(new RegExp('(\\d+(?:\\.\\d+)?)\\s*('+DN_UNITS+')?'));return m?{q:m[1],u:m[2]||''}:{q:'',u:''}}
+function dnTable(rows){const items=[];let cols=null;
+ for(const r of rows){if(!cols){cols=dnHeadCols(r);continue}
+  if(DN_END.test(r.text.replace(/\s/g,''))){if(items.length){cols=null;continue}else continue}
+  const hc=dnHeadCols(r);if(hc){cols=hc;continue}
+  const v={name:'',spec:'',qty:'',unit:'',other:''};
+  const last={};let pw=null;for(const c of r.words){let best=null,bd=1e9;for(const k of cols){const d=Math.abs(c.cx-k.cx)-(k.x1-k.x0)/2;const dd=Math.max(0,d)*1000+Math.abs(c.cx-k.cx);if(dd<bd){bd=dd;best=k}}if(pw&&(best.k==='qty'||best.k==='unit'||best.k==='other')&&(pw.k==='name'||pw.k==='spec')&&c.x0-pw.w.x1<r.mh*.8&&!/^\d+(\.\d+)?$/.test(c.t))best=pw.col;pw={k:best.k,col:best,w:c};const p=last[best.k];v[best.k]+=(p&&(c.x0-p.x1>r.mh*.25||/[A-Za-z0-9]$/.test(p.t)&&/^[A-Za-z0-9]/.test(c.t)&&c.x0-p.x1>r.mh*.15)?' ':'')+c.t;last[best.k]=c}
+  const q=dnSplitQty(v.qty);let unit=v.unit.trim()||q.u;
+  if(!v.name.trim()&&!q.q){if(v.spec&&items.length)items[items.length-1].spec+=(items[items.length-1].spec?' ':'')+v.spec.trim();continue}
+  if(!v.name.trim()&&q.q&&v.spec){v.name=v.spec;v.spec=''}
+  if(!v.name.trim()){continue}
+  let name=v.name.trim().replace(/^\d{1,3}[.、\s]+/,''),spec=v.spec.trim();
+  if(!spec){const m=name.match(/^(\S+?)\s+(.*\d.*)$/);if(m){name=m[1];spec=m[2]}}
+  if(!q.q&&items.length&&!spec){items[items.length-1].spec+=(items[items.length-1].spec?' ':'')+name;continue}
+  items.push({name,spec,qty:q.q,unit})}
+ return items}
+function dnLoose(rows){const re=new RegExp('^(.{2,40}?)\\s+(\\d+(?:\\.\\d+)?)\\s*('+DN_UNITS+')(?:\\s|$)');const out=[];
+ for(const r of rows){const t=r.text.replace(/,/g,'');if(DN_END.test(t))continue;const m=t.match(re);if(!m||/日期|單號|電話|統一編號|地址|傳真/.test(m[1]))continue;let name=m[1].replace(/^\d{1,3}[.、\s]+/,'').trim(),spec='';const mm=name.match(/^(\S+?)\s+(.*\d.*)$/);if(mm){name=mm[1];spec=mm[2]}out.push({name,spec,qty:m[2],unit:m[3]})}return out}
+const DN_FORM_KW=[['qi7',/二通閥|2-WAY|TWO.?WAY/i],['qi8',/三通閥|3-WAY|THREE.?WAY/i],['qi4',/軟管|FLEXIBLE|防震接頭|伸縮接頭/i],['qi5',/閥|VALVE|過濾器|STRAINER/i],['qi1',/三通|彎頭|大小頭|管件|ELBOW|TEE|REDUCER|管帽|法蘭|FLANGE/i],
+ ['qi3',/保溫管|模型龍|PE保溫|ARMAFLEX/i],['qi2',/鋼管|鐵管|不銹鋼管|不鏽鋼管|白鐵管|PVC管|管材|銅管|SCH|PIPE/i],['qi6',/控制器|感測器|感知器|SENSOR|圖控|人機|DDC|溫控/i],
+ ['mi1',/冰水主機|CHILLER/i],['mi2',/冷卻水塔|COOLING\s*TOWER/i],['mi3',/膨脹水箱/],['mi4',/空調箱|空氣調節箱|AHU/i],['mi5',/泵|PUMP/i],['mi6',/全熱交換|ERV|HRV/i],['mi7',/水處理|軟水|加藥/],['mi8',/冷氣機|分離式|箱型機/],
+ ['mi9',/保溫|玻璃棉|岩棉|PE板|橡膠板/],['mi10',/庫板/],['mi11',/冷風機|FCU|FAN\s*COIL/i],['mi19',/馬達|MOTOR/i],['mi12',/風機|送風機|排風機|FAN/i],['mi13',/避震|防震|彈簧|ISOLATOR/i],['mi14',/風口|出風口|回風口|格柵|DIFFUSER|GRILLE/i],['mi15',/風門|風量調節|DAMPER/i],
+ ['mi16',/開關箱|配電箱|配電盤|控制箱|動力箱/],['mi17',/電纜|電線|CABLE|XLPE|PVC線/i],['mi18',/線槽|電纜架|導線管|EMT|PVC管|RSG|IMC|電管/i]];
+function dnGuessForm(x){for(const t of [x.name,x.name+' '+x.spec])for(const [id,re] of DN_FORM_KW)if(re.test(t))return id;return 'mi0'}
+function dnHeadFields(rows,all){const r={vendor:'',doc_no:'',date:'',po_no:'',project:'',note:''};const lines=rows.map(x=>x.text);const T=lines.join('\n');
+ const lab=(re)=>{for(const l of lines){const m=l.match(re);if(m)return m[m.length-1].trim()}return ''};
+ r.doc_no=lab(/(?:送貨單號|出貨單號|交貨單號|單據號碼|單號|NO\.?|No\.?|編號)\s*[:：]?\s*([A-Za-z0-9][A-Za-z0-9\-\/]{3,})/);
+ r.po_no=lab(/(?:訂單號碼|訂單編號|訂單號|採購單號|採購單|訂單|P\/?O\.?\s*(?:NO\.?)?)\s*[:：]?\s*([A-Za-z0-9][A-Za-z0-9\-\/]{3,})/i);
+ r.project=lab(/(?:工程名稱|工地名稱|交貨地點|送貨地點|送貨地址|工\s*地)\s*[:：]\s*(.{2,40})/);
+ const dl=lines.find(l=>/日期|DATE/i.test(l))||'';const ds=[dl,...lines];
+ for(const l of ds){let m=l.replace(/\s/g,'').match(/(20\d{2})[\/.\-年](\d{1,2})[\/.\-月](\d{1,2})/);if(!m){const n=l.replace(/\s/g,'').match(/(?:^|[^\d])(1[0-4]\d)[\/.\-年](\d{1,2})[\/.\-月](\d{1,2})/);if(n)m=[0,+n[1]+1911,n[2],n[3]]}
+  if(m&&+m[2]>=1&&+m[2]<=12&&+m[3]>=1&&+m[3]<=31){r.date=`${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;break}}
+ const CO=/([一-龥A-Za-z0-9（）()&]{2,30}?(?:股份有限公司|有限公司|企業社|工業社|實業社|商行|工程行|材料行|五金行|企業|公司))/;const bad=/高逸|GO-?IN|客戶|收貨|買受|受貨/i;
+ const vl=lines.find(l=>/廠商|供應商|出貨單位|賣方/.test(l)&&CO.test(l));
+ if(vl)r.vendor=vl.match(CO)[1].replace(/^.*(?:廠商|供應商|出貨單位|賣方)(?:名稱)?[:：]?/,'');
+ else{const top=rows.slice(0,Math.max(6,Math.ceil(rows.length*.35)));let best=null;for(const x of top){const m=x.text.replace(/\s/g,'').match(CO);if(m&&!bad.test(x.text)){const h=Math.max(...x.cells.map(c=>c.x1-c.x0))/Math.max(1,m[1].length);if(!best||x.mh>best.h)best={v:m[1],h:x.mh}}}if(best)r.vendor=best.v}
+ const nt=lines.filter(l=>/欠交|補送|未到|缺貨|後補/.test(l));r.note=nt.join('；').slice(0,80);
+ return r}
+function dnParse(pages){const rows=[];const texts=[];for(const fa of pages){const rr=ocrRows(ocrWords(fa));rows.push(...rr);texts.push(fa&&fa.text||'')}
+ const f=dnHeadFields(rows);let items=dnTable(rows);if(!items.length)items=dnLoose(rows);
+ items=items.filter(x=>x.name&&!/^[\d\s.,]+$/.test(x.name)&&!/電話|傳真|地址|統一編號|統編|TEL|FAX/i.test(x.name)).map(x=>({...x,form:dnGuessForm(x)}));
+ return {...f,items,text:texts.join('\n────\n')}}
+
+/* ---------- 設備材料進廠檢驗：拍送貨單 → AI 辨識 → 進料檢驗單（kind 'dn'） ---------- */
+const visKey=()=>GCFG.vkey||GCFG.key||'';
+const ocrReady=()=>!!visKey()&&location.protocol==='https:'&&!inFrame;
+const dnBusy=new Set();let dnQ=false;
+const DN_ST={wait:['待辨識','st1'],err:['辨識失敗','stx'],ok:['待確認','st1'],done:['已建立檢驗單','st2']};
+const dnForms=()=>[...MI_TPL.map(t=>[t.id,t.id==='mi0'?'其他（不在清單的設備材料）':`${t.grp[0]}─${t.item[0]}`]),...QR_TPL.filter(t=>t.cat==='進料抽樣表').map(t=>[t.id,'抽樣表─'+t.title.replace(/^進料檢驗單─/,'')])];
+const dnFormName=id=>(dnForms().find(f=>f[0]===id)||[,'（未選）'])[1];
+const MI0_ITEMS=[['品名、規格、型號是否與送貨單及合約相符。','Tên, quy cách, model có khớp phiếu giao hàng và hợp đồng không.','Name, spec and model match delivery note and contract.'],['數量是否與送貨單相符。','Số lượng có khớp phiếu giao hàng không.','Quantity matches delivery note.'],['外觀是否有損壞、變形或鏽蝕。','Bề ngoài có hư hỏng, biến dạng hoặc gỉ sét không.','No damage, deformation or rust.'],['出廠證明、檢驗報告或保證書是否附上。','Có kèm giấy xuất xưởng, báo cáo kiểm tra hoặc bảo hành không.','Mill certificate, test report or warranty attached.']].map((t,i)=>({n:String(i+1),t}));
+function dnList(){return recs('dn').filter(r=>r.site===curSite().id).sort((a,b)=>(b.created||0)-(a.created||0))}
+function dnTitle(r){const it=(r.items||[]).filter(x=>x.name);return (r.vendor||'（廠商未辨識）')+(it.length?`・${it[0].name}${it.length>1?` 等 ${it.length} 項`:''}`:'')}
+function vDn(){const list=dnList();const k=ocrReady();
+ return `<div class="vhead"><button class="back" data-act="nav" data-v="home">‹ 首頁</button><h2>設備材料進廠檢驗</h2></div>
+<div class="panel"><p class="hint">拍廠商送貨單（一張單有多頁就多拍幾張），App 會自動辨識廠商、日期、品名、規格、數量，對應到公司 QRP081001 進料檢驗單；你確認內容、按「建立進料檢驗單」，再打開簽名即可。沒網路時照片先存著，有網路自動辨識；送貨單照片會跟著上傳雲端，也會附在檢驗單 PDF 後面。</p>
+${k?'':'<p class="hint" style="color:var(--bad)">這個版本不能連辨識服務（請用安裝到手機的版本）。可以先拍照存著，之後在安裝版打開會自動辨識。</p>'}
+<div class="btns"><button class="btn pri" data-act="dnShot" data-cam="1">📷 拍送貨單</button><button class="btn" data-act="dnShot">從相簿選</button></div></div>
+<div class="list">${list.length?list.map(r=>{const s=dnBusy.has(r.id)?['辨識中…','st1']:DN_ST[r.st]||DN_ST.wait;return `<div class="crow"><span class="tag">送貨單</span><div class="cn"><b>${esc(dnTitle(r))}</b><small>${rocShort(r.ddate||r.date)}${r.no?'・單號 '+esc(r.no):''}・照片 ${r.photos.length}${r.st==='done'?`・檢驗單 ${(r.forms||[]).length} 張`:''}</small></div><span class="st"><span class="${s[1]}">● ${s[0]}</span></span><button class="btn sm pri" data-act="dnOpen" data-id="${r.id}">打開</button></div>`}).join(''):'<div class="empty">還沒有送貨單。按「📷 拍送貨單」開始。</div>'}</div>`}
+function pickCam(cam){return new Promise(res=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.multiple=!cam;if(cam)i.setAttribute('capture','environment');i.style.display='none';i.onchange=()=>{res([...i.files]);i.remove()};document.body.append(i);i.click()})}
+async function dnPhotos(files){const out=[];toast('照片處理中…',0);for(const f of files){try{const data=await shrink(f,2400,.82);const id='p'+uid();const t=Date.now();await dbPut('photo',{id,data,t});out.push({id,t})}catch(e){toast('有一張照片無法讀取')}}return out}
+async function dnShot(b){const files=await pickCam(!!b.dataset.cam);if(!files.length)return;const ps=await dnPhotos(files);if(!ps.length)return;
+ const r={id:'n'+uid(),kind:'dn',site:curSite().id,date:today(),created:Date.now(),photos:ps,st:'wait',err:'',vendor:'',no:'',ddate:'',po:'',note:'',items:[],preOk:true,forms:[]};await dbPut('rec',r);
+ if(navigator.onLine&&ocrReady()){toast('辨識中…',0);render();await dnRun(r.id,true)}
+ else{toast(ocrReady()?'沒有網路，照片已存好，有網路時自動辨識':'照片已存好，請在安裝版打開辨識',4000);render()}}
+/*OCR*/
+async function dnRun(id,open){const r0=mem.rec.get(id);if(!r0||dnBusy.has(id))return;dnBusy.add(id);if((location.hash||'').slice(1)==='dn'&&!draft)render();
+ try{const imgs=[];for(const p of r0.photos){const d=await getPhoto(p.id);if(d)imgs.push(d)}if(!imgs.length)throw new Error('找不到送貨單照片');
+  const a=await ocrRead(imgs);const r=clone(mem.rec.get(id)||r0);
+  Object.assign(r,{vendor:a.vendor||r.vendor,no:a.doc_no||r.no,po:a.po_no||r.po,note:a.note||r.note,proj:a.project||'',ocr:a.text||'',st:'ok',err:'',aiAt:Date.now()});
+  if(/^\d{4}-\d{2}-\d{2}$/.test(a.date||''))r.ddate=a.date;
+  r.items=(a.items||[]).filter(x=>x&&(x.name||x.spec)).map(x=>({name:(x.name||'').trim(),spec:(x.spec||'').trim(),qty:String(x.qty||'').trim(),unit:(x.unit||'').trim(),form:x.form||'mi0'}));
+  await dbPut('rec',r);dnBusy.delete(id);
+  if(open&&!draft){toast(`辨識完成：${r.items.length} 個品項，請確認`);openEditor('dn',r)}else if(draft&&draft.id===id){Object.assign(draft,{vendor:r.vendor,no:r.no,po:r.po,note:r.note,ddate:r.ddate,items:r.items,st:'ok',err:''});dirty=true;renderEd();toast('辨識完成，請確認')}else toast('送貨單辨識完成，請到「設備材料進廠檢驗」確認',4000)}
+ catch(e){dnBusy.delete(id);const r=mem.rec.get(id);if(r){const soft=e.soft;await dbPut('rec',{...r,st:soft?'wait':'err',err:String(e.message||e)})}if(draft&&draft.id===id){draft.st=e.soft?'wait':'err';draft.err=String(e.message||e);renderEd()}toast(String(e.message||e),4500)}
+ finally{if((location.hash||'').slice(1)==='dn'&&!draft)render()}}
+async function dnRunQueue(){if(dnQ||!navigator.onLine||!ocrReady())return;dnQ=true;try{for(const r of recs('dn').filter(x=>x.st==='wait'))await dnRun(r.id,false)}finally{dnQ=false}}
+/* 編輯／確認畫面 */
+function edDn(){const r=draft;const busy=dnBusy.has(r.id);const opts=dnForms();
+ const stat=busy?'<p class="hint">辨識中…</p>':r.st==='wait'?`<p class="hint" style="color:#b06d00">尚未辨識：${esc(r.err||(!ocrReady()?'這個版本不能連辨識服務，請用安裝到手機的版本':navigator.onLine?'等待中':'沒有網路，有網路時自動辨識'))}</p>`:r.st==='err'?`<p class="hint" style="color:var(--bad)">${esc(r.err)}</p>`:r.aiAt?`<p class="hint">已自動辨識，請對照照片確認，有錯直接改。</p>`:'';
+ return `<div class="shead"><button class="btn sm" data-act="edClose" aria-label="關閉">✕</button><div><h3>送貨單・進廠檢驗</h3><small>${esc(dnTitle(r))}</small></div><button class="btn pri" data-act="dnSave">儲存</button></div>
+<div class="sbody">${stat}
+<fieldset><legend>送貨單照片（${r.photos.length}）</legend><div class="pgrid">${r.photos.map((p,j)=>`<div class="ph"><img data-pid="${p.id}" data-act="phView" alt="送貨單第 ${j+1} 頁"><button class="del" data-act="dnPhDel" data-j="${j}" aria-label="刪除">✕</button></div>`).join('')}<button class="addp" data-act="dnPhAdd">＋ 加一頁</button></div>
+<div class="btns"><button class="btn" data-act="dnRe" ${busy?'disabled':''}>${r.aiAt?'重新辨識':'立即辨識'}</button></div></fieldset>
+${r.ocr?`<details class="ocrt"><summary>辨識出的原始文字（可複製）</summary><pre>${esc(r.ocr)}</pre></details>`:''}<fieldset><legend>送貨單資料</legend><div class="f2"><label>廠商<input data-f="vendor" value="${esc(r.vendor||'')}" placeholder="送貨廠商"></label><label>送貨單號<input data-f="no" value="${esc(r.no||'')}"></label><label>進料日期<input type="date" data-f="ddate" value="${esc(r.ddate||r.date)}"></label><label>訂單號<input data-f="po" value="${esc(r.po||'')}"></label></div><label>備註<input data-f="note" value="${esc(r.note||'')}" placeholder="欠交、補送等"></label></fieldset>
+<fieldset><legend>品項（${r.items.length}）</legend>${r.items.map((x,i)=>`<div class="dni"><div class="f2"><label>品名<input data-arr="items" data-i="${i}" data-k="name" value="${esc(x.name)}"></label><label>規格／型號<input data-arr="items" data-i="${i}" data-k="spec" value="${esc(x.spec)}"></label><label>數量<input inputmode="decimal" data-arr="items" data-i="${i}" data-k="qty" value="${esc(x.qty)}"></label><label>單位<input data-arr="items" data-i="${i}" data-k="unit" value="${esc(x.unit)}"></label></div><div class="dnr"><label>檢驗表<select data-arr="items" data-i="${i}" data-k="form">${opts.map(([id,n])=>`<option value="${id}" ${x.form===id?'selected':''}>${esc(n)}</option>`).join('')}</select></label><button class="btn sm" data-act="dnItDel" data-i="${i}">刪除</button></div></div>`).join('')||'<p class="hint">還沒有品項。辨識完成會自動帶入，也可以手動加。</p>'}<div class="btns"><button class="btn" data-act="dnItAdd">＋ 加一個品項</button></div></fieldset>
+<fieldset><legend>建立公司進料檢驗單</legend><label class="dnck"><input type="checkbox" data-act="dnPre" ${r.preOk!==false?'checked':''}> 檢查項目先帶「○ 合格」、規格勾「合約規範」（現場確認後簽名；有問題的項目再改 ✕）</label>
+<p class="hint">${dnPlan(r).map(g=>`・${esc(dnFormName(g.form))}：${g.items.map(x=>esc(x.name)).join('、')}`).join('<br>')||'（品項填好後會列出要建立的檢驗單）'}</p>
+<div class="btns"><button class="btn pri" data-act="dnMake">建立進料檢驗單（${dnPlan(r).length} 張）</button></div>
+${(r.forms||[]).length?`<p class="hint">已建立：</p><div class="list">${r.forms.map(f=>{const c=mem.rec.get(f.id);return c?`<div class="crow"><span class="tag">${f.kind==='qr'?'抽樣表':'檢驗單'}</span><div class="cn"><b>${esc(c.name[0])}</b><small>${esc(c.mname||c.loc||'')}</small></div><span></span><button class="btn sm pri" data-act="dnForm" data-id="${c.id}" data-k="${f.kind}">打開簽名</button></div>`:''}).join('')}</div>`:''}</fieldset>
+${r.isNew?'':'<button class="btn danger" data-act="dnDel">刪除這張送貨單</button>'}</div>`}
+function dnPlan(r){const g=[];for(const x of r.items||[]){if(!x.name&&!x.spec)continue;let e=g.find(y=>y.form===x.form);if(!e)g.push(e={form:x.form||'mi0',items:[]});e.items.push(x)}return g}
+const dnLine=x=>[x.name,x.spec].filter(Boolean).join(' ')+(x.qty?` ×${x.qty}${x.unit||''}`:'');
+const dnNorm=s=>String(s||'').replace(/\s/g,'').replace(/吋|英吋|inch|in\b/gi,'"').replace(/[″”]/g,'"').toUpperCase();
+function dnRowMatch(cells,txt){const t=dnNorm(txt);for(const c of cells.slice(0,2)){const v=dnNorm(c);if(!v)continue;const e=v.replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&');
+  if(/^\d+$/.test(v)){if(new RegExp('(^|[^0-9./-])'+e+'(A|MM|Ø|Φ)').test(t)||new RegExp('[ØΦ]'+e+'($|[^0-9])').test(t))return true}
+  else if(new RegExp('(^|[^0-9./-])'+e).test(t))return true}return false}
+function dnFillQr(w,t,g,pre){const bi=t.blocks.findIndex(b=>b.t==='tbl');const b=t.blocks[bi];const k=wsBk(b,bi);const rows=w.rows[k]=w.rows[k]||[];const C=n=>b.c.findIndex(c=>c[0]===n);
+ const cT=C('總數'),cOk=C('合格數')>=0?C('合格數'):C('合格'),cBad=C('不合格數')>=0?C('不合格數'):C('不合格'),cR=C('結果'),cS=C('送貨數量');const c0=b.c.findIndex(c=>!(c[3]&&c[3].ro));
+ const add=(row,ci,q)=>{if(ci<0||!q)return;const n=(parseFloat(row[ci])||0)+(parseFloat(q)||0);row[ci]=String(+n.toFixed(3))};
+ for(const x of g.items){const txt=x.name+' '+x.spec;let row=b.pre?rows.find(r=>dnRowMatch(r,txt)):null;
+  if(!row){row=rows.find(r=>!(r||[]).some(v=>v));if(!row){row=[];rows.push(row)}row[c0]=[x.name,x.spec].filter(Boolean).join(' ')}
+  add(row,cT,x.qty);add(row,cS,x.qty);if(pre){add(row,cOk,x.qty);if(cBad>=0&&!row[cBad])row[cBad]='0';if(cR>=0)row[cR]=QR_RES[0]}}
+ t.blocks.forEach((bb,j)=>{if(bb.t!=='cb'||['disp','blk','ntf'].includes(bb.k))return;const kk=wsBk(bb,j);const on=new Set(w.cb[kk]||[]);
+  bb.o.forEach((o,i)=>{const key=o.split(/\s*\(/)[0];if(g.items.some(x=>(x.name+x.spec).includes(key)))on.add(i)});if(bb.one&&on.size>1)return;w.cb[kk]=[...on]})}
+async function dnMake(){const r=draft;const plan=dnPlan(r);if(!plan.length)return toast('請先填品項');
+ if((r.forms||[]).length&&!(await ask(`這張送貨單已建立過 ${r.forms.length} 張檢驗單，要再建立一次嗎？（舊的不會刪除）`,'再建立')))return;
+ const pre=r.preOk!==false,date=r.ddate||r.date,info={vendor:r.vendor||'',no:r.no||'',date,po:r.po||'',lines:r.items.filter(x=>x.name||x.spec).map(dnLine)};const dnp=r.photos.map(p=>p.id);const made=[];
+ for(const g of plan){if(/^mi/.test(g.form)){const tpl=MI_TPL.find(t=>t.id===g.form)||MI_TPL.find(t=>t.id==='mi0');const c=newCheck(tpl);
+   c.date=date;c.mname=g.items.map(dnLine).join('、');if(tpl.id==='mi0'){c.items=clone(MI0_ITEMS);const n=g.items.map(x=>x.name).filter(Boolean).join('、').slice(0,30);c.name=[`進料檢驗單（${n}）`,`Kiểm tra vật tư đầu vào (${n})`,`Incoming Inspection (${n})`]}
+   if(pre)c.items.forEach((it,i)=>{if(isGrp(it))return;c.spec[i]='c';c.res[i]=Object.assign(c.res[i]||{},{r:'o'})});
+   Object.assign(c,{dn:r.id,dnp,dnInfo:info,upd:Date.now()});delete c.isNew;await dbPut('rec',clone(c));made.push({id:c.id,kind:'check'})}
+  else{const t=wsTpl(g.form);const w=newWs(t);w.date=date;dnFillQr(w,t,g,pre);w.loc=r.vendor||'';Object.assign(w,{dn:r.id,dnp,dnInfo:info,upd:Date.now()});delete w.isNew;await dbPut('rec',clone(w));made.push({id:w.id,kind:'qr'})}}
+ r.forms=(r.forms||[]).concat(made);r.st='done';delete r.isNew;r.upd=Date.now();await dbPut('rec',clone(r));dirty=false;
+ if(pre&&meta().insp)toast(`已建立 ${made.length} 張，打開後到現場確認、簽名即可`,4000);else toast(`已建立 ${made.length} 張進料檢驗單`);renderEd()}
+/* 附在檢驗單 PDF 後面的送貨單照片 */
+function dnPages(c){if(!c.dnp||!c.dnp.length)return '';const i=c.dnInfo||{};const n=c.dnp.length;
+ return c.dnp.map((pid,k)=>`<div class="page iso dnp"><div class="coh"><span class="gl">GO-IN</span>${ISO_CO}</div><h1>附件：廠商送貨單${n>1?`（${k+1}/${n}）`:''}</h1><table class="pt hd"><colgroup><col style="width:90px"><col><col style="width:90px"><col style="width:28%"></colgroup><tr><th>廠商</th><td>${esc(i.vendor||'')}</td><th>送貨單號</th><td>${esc(i.no||'')}</td></tr><tr><th>工程名稱</th><td>${esc(site(c.site).name)}</td><th>進料日期</th><td>${rocD(i.date||c.date)}</td></tr></table><div class="dnimg"><img data-pid="${pid}" alt=""></div></div>`).join('')}
+Object.assign(A,{
+dnShot,
+dnOpen:b=>openEditor('dn',mem.rec.get(b.dataset.id)),
+dnSave:async()=>{const r=draft;delete r.isNew;r.upd=Date.now();if(r.st==='wait'&&r.items.length)r.st='ok';await dbPut('rec',clone(r));for(const id of removed)await dbDel('photo',id);toast('已儲存');closeEditor(true)},
+dnRe:async()=>{if(!navigator.onLine)return toast('目前沒有網路，有網路時再辨識');if(!ocrReady())return toast('這個版本不能連辨識服務，請用安裝到手機的版本');if(draft.items.length&&!(await ask('重新辨識會用新結果取代目前的廠商資料和品項，確定嗎？','重新辨識')))return;await dbPut('rec',clone({...draft,isNew:undefined}));dnRun(draft.id,false);renderEd()},
+dnPhAdd:async()=>{const files=await pickCam(false);if(!files.length)return;const ps=await dnPhotos(files);draft.photos.push(...ps);added.push(...ps.map(p=>p.id));dirty=true;toast(`已加入 ${ps.length} 頁，按「重新辨識」可重讀整張單`);renderEd()},
+dnPhDel:b=>{const [p]=draft.photos.splice(+b.dataset.j,1);if(p)removed.push(p.id);dirty=true;renderEd()},
+dnItAdd:()=>{draft.items.push({name:'',spec:'',qty:'',unit:'',form:'mi0'});dirty=true;renderEd()},
+dnItDel:b=>{draft.items.splice(+b.dataset.i,1);dirty=true;renderEd()},
+dnPre:b=>{draft.preOk=b.checked;dirty=true},
+dnMake,
+dnForm:async b=>{const id=b.dataset.id,k=b.dataset.k;if(dirty){await dbPut('rec',clone({...draft,isNew:undefined}));dirty=false}await closeEditor(true);const c=mem.rec.get(id);if(c)openEditor(k==='qr'?'ws':'check',c)},
+dnDel:async()=>{const n=(draft.forms||[]).length;if(!(await ask(`刪除這張送貨單和照片？${n?`（已建立的 ${n} 張檢驗單會保留，但後面附的送貨單照片會消失）`:''}`,'刪除',true)))return;for(const p of draft.photos)await dbDel('photo',p.id);await dbDel('rec',draft.id);toast('已刪除');closeEditor(true)}});
+document.addEventListener('change',e=>{const t=e.target;if(draft&&edKind==='dn'&&t.tagName==='SELECT'&&t.dataset.arr==='items')renderEd()});
+VIEWS.dn=vDn;SK.dn='進料送貨單';syncKinds.push('dn');
+addEventListener('online',()=>setTimeout(dnRunQueue,2000));document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(dnRunQueue,2500)});
+/* 送貨單本身的 PDF（上傳雲端「進料送貨單」用）：品項表 + 照片 */
+function dnRecPages(r){const s=site(r.site);const its=(r.items||[]).filter(x=>x.name||x.spec);
+ const p1=`<div class="page iso dnp"><div class="coh"><span class="gl">GO-IN</span>${ISO_CO}</div><h1>設備材料進廠紀錄（廠商送貨單）</h1><table class="pt hd"><colgroup><col style="width:90px"><col><col style="width:90px"><col style="width:28%"></colgroup><tr><th>工程名稱</th><td>${esc(s.name)}</td><th>進料日期</th><td>${rocD(r.ddate||r.date)}</td></tr><tr><th>廠商</th><td>${esc(r.vendor||'')}</td><th>送貨單號</th><td>${esc(r.no||'')}</td></tr><tr><th>訂單號</th><td>${esc(r.po||'')}</td><th>備註</th><td>${esc(r.note||'')}</td></tr></table>
+<table class="pt is"><colgroup><col style="width:40px"><col style="width:26%"><col><col style="width:70px"><col style="width:50px"><col style="width:24%"></colgroup><thead><tr><th>項次</th><th>品名</th><th>規格／型號</th><th>數量</th><th>單位</th><th>進料檢驗表</th></tr></thead><tbody>${its.map((x,i)=>`<tr><td class="c">${i+1}</td><td>${esc(x.name)}</td><td>${esc(x.spec)}</td><td class="c">${esc(x.qty)}</td><td class="c">${esc(x.unit)}</td><td>${esc(dnFormName(x.form))}</td></tr>`).join('')||'<tr><td colspan="6" class="c">（未填品項）</td></tr>'}</tbody></table></div>`;
+ return p1+dnPages({site:r.site,date:r.ddate||r.date,dnp:r.photos.map(p=>p.id),dnInfo:{vendor:r.vendor,no:r.no,date:r.ddate||r.date}})}
+
 /* ---------- start ---------- */
 (async()=>{const back=gCatch();await openDB();try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
  for(const r of await dbAll('rec'))mem.rec.set(r.id,r);
  for(const c of recs('check'))if(!c.defs&&Object.values(c.res||{}).some(r=>r&&(r.r==='x'||r.r==='fix'))){try{await syncDefects(c);await dbPut('rec',c)}catch(e){}}
  if(!sites().length){const s={id:'s'+uid(),kind:'site',name:'我的工地',company:'',created:Date.now()};await dbPut('rec',s);await setMeta({cur:s.id})}
- render();
+ render();setTimeout(dnRunQueue,3000);
  if(cloudOn()&&back&&tokOk()){const ch=await gWhoAmI();if(ch)toast('已換成另一個 Google 帳號：'+gTok.email,3500);const pk=localStorage.getItem('gpick');localStorage.removeItem('gpick');if(pk&&mem.rec.get(pk))pickFolder(pk);else cloudModal()}
  syncSoon(1500)})();
 }
