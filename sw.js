@@ -1,5 +1,5 @@
-const CACHE='site-toolbox-0d798d7716a3';
-const ASSETS=["./", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/icon.svg", "manifest.webmanifest", "vendor/html2canvas.min.js", "vendor/jspdf.umd.min.js", "vendor/pdf.min.js", "vendor/pdf.worker.min.js", "vendor/xlsx.full.min.js"];
+const CACHE='site-toolbox-267f6237702c';
+const ASSETS=["./", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/icon.svg", "manifest.webmanifest", "manual/f_check.jpg", "manual/f_checkpv.jpg", "manual/f_cloud.jpg", "manual/f_daily.jpg", "manual/f_defect.jpg", "manual/f_forms.jpg", "manual/f_home.jpg", "vendor/html2canvas.min.js", "vendor/jspdf.umd.min.js", "vendor/pdf.min.js", "vendor/pdf.worker.min.js", "vendor/xlsx.full.min.js"];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)))});
 const OCR='site-toolbox-ocr-v1';
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE&&k!==OCR).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
