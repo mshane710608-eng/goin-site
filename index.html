@@ -1569,26 +1569,38 @@ document.addEventListener('input',e=>{const t=e.target;if(!draft||!t.closest('#s
 document.addEventListener('change',e=>{if(e.target.id==='pvLang'){pv.lang=e.target.value;renderPv()}});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden)closeModal()});
 
-/* Google Cloud Vision 文字辨識 + 送貨單欄位規則 */
-async function ocrRead(images){const key=visKey();if(!key)throw Object.assign(new Error('這個版本不能連辨識服務'),{soft:1});
- const pages=[];
- for(const d of images){const b64=String(d).split(',')[1];let res;
-  try{res=await fetch('https://vision.googleapis.com/v1/images:annotate?key='+encodeURIComponent(key),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requests:[{image:{content:b64},features:[{type:'DOCUMENT_TEXT_DETECTION'}],imageContext:{languageHints:['zh-Hant','en']}}]})})}
-  catch(e){throw Object.assign(new Error('連不上辨識服務（網路不穩？）'),{soft:1})}
-  let j=null;try{j=await res.json()}catch(e){}
-  const er=(j&&j.error)||(j&&j.responses&&j.responses[0]&&j.responses[0].error);
-  if(!res.ok||er){const m=(er&&er.message)||'';
-   if(/billing/i.test(m))throw new Error('Google Cloud 專案還沒啟用帳單，辨識服務無法使用');
-   if(/has not been used|is disabled|SERVICE_DISABLED/i.test(m))throw new Error('Google Cloud 專案還沒啟用 Cloud Vision API');
-   if(/API key|referer|blocked|not authorized|PERMISSION_DENIED/i.test(m)||res.status===403)throw new Error('API 金鑰沒有開放 Cloud Vision API（金鑰限制要加上它）');
-   if(res.status===429||res.status>=500)throw Object.assign(new Error('辨識服務忙碌中，稍後自動重試'),{soft:1});
-   throw new Error('辨識失敗（'+res.status+(m?'：'+m:'')+'）')}
-  pages.push(j.responses[0].fullTextAnnotation||null)}
+/* 手機離線文字辨識（Tesseract.js，免費）；第一次使用要網路下載程式與繁中字庫約 9MB，之後離線可用 */
+const OCRP={lib:"vendor/ocr/",core:"vendor/ocr/",lang:"vendor/ocr"};
+let ocrW=null,ocrP=null,ocrMsg='';
+function ocrInit(){if(ocrW)return Promise.resolve(ocrW);if(ocrP)return ocrP;
+ ocrP=(async()=>{try{const base=OCRP?new URL(OCRP.lib,location.href).href:'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/';await loadScript(base+'tesseract.min.js');
+  const o={workerPath:base+'worker.min.js',logger:m=>{if(m.status){const pc=m.progress?Math.round(m.progress*100)+'%':'';ocrMsg=(/load|download/i.test(m.status)?'下載辨識字庫 ':/recogn/i.test(m.status)?'辨識中 ':'準備中 ')+pc;const e=document.getElementById('ocrMsg');if(e)e.textContent=ocrMsg}}};
+  if(OCRP){o.corePath=new URL(OCRP.core,location.href).href;o.langPath=new URL(OCRP.lang,location.href).href.replace(/\/$/,'');o.workerBlobURL=false}else o.corePath='https://cdn.jsdelivr.net/npm/tesseract.js-core@7.0.0/';
+  ocrW=await Tesseract.createWorker(['chi_tra','eng'],1,o);await ocrW.setParameters({preserve_interword_spaces:'1'});return ocrW}
+ catch(e){ocrP=null;throw Object.assign(new Error('第一次使用需要網路下載辨識字庫（約 9MB），有網路時會自動辨識'),{soft:1})}})();return ocrP}
+/* 前處理：放大、去陰影二值化、擦掉表格框線（Tesseract 遇到格線容易讀錯） */
+function ocrPrep(d){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{let w=im.naturalWidth,h=im.naturalHeight;const k=Math.min(2400/Math.max(w,h),Math.max(1,2000/w));w=Math.round(w*k);h=Math.round(h*k);
+ const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0,w,h);const id=g.getImageData(0,0,w,h),px=id.data,N=w*h;
+ const gr=new Float32Array(N);for(let i=0;i<N;i++)gr[i]=px[i*4]*.299+px[i*4+1]*.587+px[i*4+2]*.114;
+ const S=new Float64Array((w+1)*(h+1));for(let y=0;y<h;y++){let r=0;for(let x=0;x<w;x++){r+=gr[y*w+x];S[(y+1)*(w+1)+x+1]=S[y*(w+1)+x+1]+r}}
+ const R=Math.max(8,Math.round(Math.min(w,h)/60)),bin=new Uint8Array(N);
+ for(let y=0;y<h;y++){const y0=Math.max(0,y-R),y1=Math.min(h,y+R+1);for(let x=0;x<w;x++){const x0=Math.max(0,x-R),x1=Math.min(w,x+R+1);const m=(S[y1*(w+1)+x1]-S[y0*(w+1)+x1]-S[y1*(w+1)+x0]+S[y0*(w+1)+x0])/((x1-x0)*(y1-y0));bin[y*w+x]=gr[y*w+x]<m*.85&&gr[y*w+x]<200?1:0}}
+ const LH=Math.max(60,Math.round(w/22)),LV=Math.max(60,Math.round(h/18)),kill=new Uint8Array(N);
+ for(let y=0;y<h;y++){let s=-1;for(let x=0;x<=w;x++){const on=x<w&&bin[y*w+x];if(on&&s<0)s=x;if(!on&&s>=0){if(x-s>=LH)for(let t=s;t<x;t++)kill[y*w+t]=1;s=-1}}}
+ for(let x=0;x<w;x++){let s=-1;for(let y=0;y<=h;y++){const on=y<h&&bin[y*w+x];if(on&&s<0)s=y;if(!on&&s>=0){if(y-s>=LV)for(let t=s;t<y;t++)kill[t*w+x]=1;s=-1}}}
+ for(let i=0;i<N;i++){const v=bin[i]&&!kill[i]&&!(kill[i-1]||kill[i+1])?0:255;px[i*4]=px[i*4+1]=px[i*4+2]=v;px[i*4+3]=255}
+ g.putImageData(id,0,0);res(c)};im.onerror=rej;im.src=d})}
+async function ocrRead(images){const w=await ocrInit();const pages=[];
+ for(const d of images){let src=d;try{src=await ocrPrep(d)}catch(e){}const {data}=await w.recognize(src,{},{blocks:true,text:true});pages.push(data)}
  return dnParse(pages)}
-/* 把 Vision 的字詞框轉成「列 → 格」 */
-function ocrWords(fa){const out=[];if(!fa)return out;
- for(const pg of fa.pages||[])for(const bl of pg.blocks||[])for(const pa of bl.paragraphs||[])for(const w of pa.words||[]){
-  const t=(w.symbols||[]).map(s=>s.text).join('');const v=((w.boundingBox||{}).vertices||[]).map(p=>({x:p.x||0,y:p.y||0}));if(!t||v.length<4)continue;out.push({t,v})}
+/* 把字詞框轉成「列 → 格」 */
+function ocrWords(fa){const out=[];if(!fa)return out;const lines=[];
+ for(const bl of fa.blocks||[])for(const pa of bl.paragraphs||[])for(const ln of pa.lines||[])lines.push(ln);
+ /* 用每行的基線估計照片歪斜角度，先轉正座標再排列 */
+ const an=lines.map(l=>l.baseline).filter(b=>b&&b.x1-b.x0>80).map(b=>Math.atan2(b.y1-b.y0,b.x1-b.x0)).sort((a,b)=>a-b);const A=an.length?an[an.length>>1]:0;const ca=Math.cos(-A),sa=Math.sin(-A);
+ for(const ln of lines)for(const w of ln.words||[]){const t=(w.text||'').trim();const b=w.bbox;if(!t||!b||w.confidence<15)continue;
+  const cx=(b.x0+b.x1)/2,cy=(b.y0+b.y1)/2,rx=cx*ca-cy*sa,ry=cx*sa+cy*ca,hw=(b.x1-b.x0)/2,hh=(b.y1-b.y0)/2;
+  out.push({t,v:[{x:rx-hw,y:ry-hh},{x:rx+hw,y:ry-hh},{x:rx+hw,y:ry+hh},{x:rx-hw,y:ry+hh}]})}
  return out}
 function ocrRows(words){if(!words.length)return [];
  /* 估計文字方向（照片轉 90° 或歪斜也能排成列） */
@@ -1602,29 +1614,50 @@ function ocrRows(words){if(!words.length)return [];
 const DN_UNITS='支|個|台|臺|組|只|米|公尺|M|m|捲|卷|箱|片|套|式|PCS|pcs|Pcs|SET|set|EA|ea|顆|條|塊|根|桶|包|盒|批|對|座|件|kg|KG|公斤|本|張|瓶|罐|呎|尺';
 const DN_HDR={name:/品名|名稱|品項|貨品|產品|商品|材料|DESCRIPTION|ITEM/i,spec:/規格|型號|型式|尺寸|說明|SPEC|MODEL|SIZE/i,qty:/數量|數\s*量|QTY|QUANTITY|出貨量|實收/i,unit:/^單位$|UNIT/i,other:/單價|金額|備註|項次|序號|料號|編號|NO\.?$|AMOUNT|PRICE|小計|批號/i};
 const DN_END=/合計|總計|小計|總金額|總額|簽收|收貨人|收貨簽章|驗收|以下空白|以下無|TOTAL|營業稅|稅額/i;
-function dnHeadCols(row){const cols=[];for(const c of row.cells){const t=c.t.replace(/\s/g,'');let k=null;for(const n of ['qty','unit','spec','name','other'])if(DN_HDR[n].test(t)){k=n;break}if(k&&!(k==='name'&&cols.some(x=>x.k==='name')))cols.push({k,cx:c.cx,x0:c.x0,x1:c.x1})}
- return cols.some(c=>c.k==='name')&&cols.some(c=>c.k==='qty')?cols:null}
-function dnSplitQty(s){const m=String(s).replace(/,/g,'').match(new RegExp('(\\d+(?:\\.\\d+)?)\\s*('+DN_UNITS+')?'));return m?{q:m[1],u:m[2]||''}:{q:'',u:''}}
-function dnTable(rows){const items=[];let cols=null;
- for(const r of rows){if(!cols){cols=dnHeadCols(r);continue}
-  if(DN_END.test(r.text.replace(/\s/g,''))){if(items.length){cols=null;continue}else continue}
-  const hc=dnHeadCols(r);if(hc){cols=hc;continue}
-  const v={name:'',spec:'',qty:'',unit:'',other:''};
-  const last={};let pw=null;for(const c of r.words){let best=null,bd=1e9;for(const k of cols){const d=Math.abs(c.cx-k.cx)-(k.x1-k.x0)/2;const dd=Math.max(0,d)*1000+Math.abs(c.cx-k.cx);if(dd<bd){bd=dd;best=k}}if(pw&&(best.k==='qty'||best.k==='unit'||best.k==='other')&&(pw.k==='name'||pw.k==='spec')&&c.x0-pw.w.x1<r.mh*.8&&!/^\d+(\.\d+)?$/.test(c.t))best=pw.col;pw={k:best.k,col:best,w:c};const p=last[best.k];v[best.k]+=(p&&(c.x0-p.x1>r.mh*.25||/[A-Za-z0-9]$/.test(p.t)&&/^[A-Za-z0-9]/.test(c.t)&&c.x0-p.x1>r.mh*.15)?' ':'')+c.t;last[best.k]=c}
-  const q=dnSplitQty(v.qty);let unit=v.unit.trim()||q.u;
-  if(!v.name.trim()&&!q.q){if(v.spec&&items.length)items[items.length-1].spec+=(items[items.length-1].spec?' ':'')+v.spec.trim();continue}
-  if(!v.name.trim()&&q.q&&v.spec){v.name=v.spec;v.spec=''}
-  if(!v.name.trim()){continue}
-  let name=v.name.trim().replace(/^\d{1,3}[.、\s]+/,''),spec=v.spec.trim();
-  if(!spec){const m=name.match(/^(\S+?)\s+(.*\d.*)$/);if(m){name=m[1];spec=m[2]}}
-  if(!q.q&&items.length&&!spec){items[items.length-1].spec+=(items[items.length-1].spec?' ':'')+name;continue}
-  items.push({name,spec,qty:q.q,unit})}
- return items}
+function dnHeadCols(row){const cols=[];for(const c of row.cells){const t=c.t.replace(/\s/g,'');if(!/[\u3400-\u9fffA-Za-z]/.test(t))continue;let k='?';for(const n of ['qty','unit','spec','name','other'])if(DN_HDR[n].test(t)){k=n;break}if(k==='name'&&cols.some(x=>x.k==='name'))k='?';cols.push({k,cx:c.cx,x0:c.x0,x1:c.x1})}
+ const named=cols.filter(c=>c.k!=='?').length;return cols.some(c=>c.k==='name')&&cols.length>=3&&(cols.some(c=>c.k==='qty'||c.k==='spec')||named>=2)?cols:null}
+const dig=s=>String(s).replace(/[OoDQ]/g,'0').replace(/[lI|!]/g,'1').replace(/[gq]/g,'9').replace(/[Ss]/g,'5').replace(/B/g,'8').replace(/Z/g,'2');
+function dnSplitQty(s){const t=String(s).replace(/,/g,'').trim();let m=t.match(new RegExp('^\\s*([0-9OolI|SsgqBZD]{1,6}(?:\\.\\d+)?)\\s*('+DN_UNITS+')?'));if(m&&/\d/.test(m[1])||m&&/^[OolI|SsgqBZD]$/.test(m[1])===false&&m)return {q:dig(m[1]).replace(/[^\d.]/g,''),u:m[2]||''};
+ m=t.match(new RegExp('(\\d+(?:\\.\\d+)?)\\s*('+DN_UNITS+')?'));return m?{q:m[1],u:m[2]||''}:{q:'',u:''}}
+function dnTable(rows){const items=[];let head=null,raw=[];
+ const flush=()=>{if(!head||!raw.length){raw=[];return}
+  /* 用資料列的字詞位置找出欄位（表頭常置中、資料常靠左，不能只看表頭位置） */
+  const mh=head.mh||20,W=Math.ceil(Math.max(...raw.flatMap(r=>r.map(w=>w.x1)),...head.cells.map(c=>c.x1))/4)+2;const cov=new Uint16Array(W);
+  for(const r of raw){const seen=new Uint8Array(W);for(const w of r)for(let x=Math.floor(w.x0/4);x<=Math.ceil(w.x1/4);x++)seen[x]=1;for(let x=0;x<W;x++)cov[x]+=seen[x]}
+  const th=Math.max(1,Math.ceil(raw.length*.25));let segs=[],st=-1;for(let x=0;x<=W;x++){const on=x<W&&cov[x]>=th;if(on&&st<0)st=x;if(!on&&st>=0){segs.push([st*4,x*4]);st=-1}}
+  const ms=[];for(const g of segs){const l=ms[ms.length-1];if(l&&g[0]-l[1]<mh*1.1)l[1]=g[1];else ms.push(g.slice())}
+  if(!ms.length){raw=[];return}
+  const bd=ms.map((g,i)=>[i?(ms[i-1][1]+g[0])/2:-1e9,i<ms.length-1?(g[1]+ms[i+1][0])/2:1e9]);
+  const hc=head.cols;const cols=ms.map(()=>({k:'?'}));
+  for(const h of hc){let i=bd.findIndex(([l,r])=>h.cx>=l&&h.cx<r);if(i<0)continue;if(cols[i].k==='?'||cols[i].k==='other')cols[i].k=h.k}
+  /* 表頭字跑到隔壁欄時，用相對順序補：品名欄右邊沒標的欄當規格 */
+  const vals=raw.map(r=>{const c=ms.map(()=>'');const last={};for(const w of r){let i=bd.findIndex(([l,rr])=>(w.x0+w.x1)/2>=l&&(w.x0+w.x1)/2<rr);if(i<0)i=0;const p=last[i];c[i]+=(p&&(w.x0-p.x1>mh*.25||/[A-Za-z0-9]$/.test(p.t)&&/^[A-Za-z0-9]/.test(w.t)&&w.x0-p.x1>mh*.15)?' ':'')+w.t;last[i]=w}return c});
+  if(!cols.some(c=>c.k==='qty')){let best=-1,bn=0;cols.forEach((c,i)=>{if(c.k!=='?')return;const n=vals.filter(r=>/^\s*[0-9OolI]{1,6}(\.\d+)?\s*$/.test(r[i]||'')&&/\d/.test(r[i]||'')).length;if(n>bn){bn=n;best=i}});if(best>=0&&bn>=Math.max(1,vals.length*.4))cols[best].k='qty'}
+  const qi=cols.findIndex(c=>c.k==='qty');if(qi>=0&&!cols.some(c=>c.k==='unit')&&cols[qi+1]&&cols[qi+1].k!=='name'&&cols[qi+1].k!=='spec'){const n=vals.filter(r=>(r[qi+1]||'').trim().length&&(r[qi+1]||'').trim().length<=3).length;if(n>=vals.length*.4)cols[qi+1].k='unit'}
+  if(!cols.some(c=>c.k==='name')){const i=cols.findIndex(c=>c.k==='?'&&vals.some(r=>/[㐀-鿿]{2}/.test(r[cols.indexOf(c)]||'')));if(i>=0)cols[i].k='name'}
+  if(!cols.some(c=>c.k==='spec')){const i=cols.findIndex(c=>c.k==='name');if(cols[i+1]&&cols[i+1].k==='?')cols[i+1].k='spec'}
+  for(const r of vals){const v={name:'',spec:'',qty:'',unit:''};cols.forEach((c,i)=>{if(v[c.k]!=null&&r[i])v[c.k]+=(v[c.k]?' ':'')+r[i]});
+   const q=dnSplitQty(v.qty);const unit=(v.unit.trim()||q.u).replace(/[^㐀-鿿A-Za-z]/g,'');
+   if(!v.name.trim()&&!q.q){if(v.spec&&items.length)items[items.length-1].spec+=(items[items.length-1].spec?' ':'')+v.spec.trim();continue}
+   if(!v.name.trim()&&q.q&&v.spec){v.name=v.spec;v.spec=''}
+   if(!v.name.trim())continue;
+   let name=v.name.trim().replace(/^\d{1,3}[.、\s]+/,''),spec=v.spec.trim();
+   if(!spec){const m=name.match(/^(\S+?)\s+(.*\d.*)$/);if(m){name=m[1];spec=m[2]}}
+   if(!q.q&&items.length&&!spec){items[items.length-1].spec+=(items[items.length-1].spec?' ':'')+name;continue}
+   items.push({name,spec,qty:q.q,unit:new RegExp('^('+DN_UNITS+')$').test(unit)?unit:''})}
+  raw=[]};
+ for(const r of rows){const flat=r.text.replace(/\s/g,'');
+  if(!head){const c=dnHeadCols(r);if(c)head={cols:c,cells:r.cells,mh:r.mh};continue}
+  if(DN_END.test(flat)){flush();head=null;continue}
+  const c=dnHeadCols(r);if(c){flush();head={cols:c,cells:r.cells,mh:r.mh};continue}
+  if(!/[㐀-鿿A-Za-z0-9]/.test(flat))continue;
+  raw.push(r.words)}
+ flush();return items}
 function dnLoose(rows){const re=new RegExp('^(.{2,40}?)\\s+(\\d+(?:\\.\\d+)?)\\s*('+DN_UNITS+')(?:\\s|$)');const out=[];
  for(const r of rows){const t=r.text.replace(/,/g,'');if(DN_END.test(t))continue;const m=t.match(re);if(!m||/日期|單號|電話|統一編號|地址|傳真/.test(m[1]))continue;let name=m[1].replace(/^\d{1,3}[.、\s]+/,'').trim(),spec='';const mm=name.match(/^(\S+?)\s+(.*\d.*)$/);if(mm){name=mm[1];spec=mm[2]}out.push({name,spec,qty:m[2],unit:m[3]})}return out}
 const DN_FORM_KW=[['qi7',/二通閥|2-WAY|TWO.?WAY/i],['qi8',/三通閥|3-WAY|THREE.?WAY/i],['qi4',/軟管|FLEXIBLE|防震接頭|伸縮接頭/i],['qi5',/閥|VALVE|過濾器|STRAINER/i],['qi1',/三通|彎頭|大小頭|管件|ELBOW|TEE|REDUCER|管帽|法蘭|FLANGE/i],
  ['qi3',/保溫管|模型龍|PE保溫|ARMAFLEX/i],['qi2',/鋼管|鐵管|不銹鋼管|不鏽鋼管|白鐵管|PVC管|管材|銅管|SCH|PIPE/i],['qi6',/控制器|感測器|感知器|SENSOR|圖控|人機|DDC|溫控/i],
- ['mi1',/冰水主機|CHILLER/i],['mi2',/冷卻水塔|COOLING\s*TOWER/i],['mi3',/膨脹水箱/],['mi4',/空調箱|空氣調節箱|AHU/i],['mi5',/泵|PUMP/i],['mi6',/全熱交換|ERV|HRV/i],['mi7',/水處理|軟水|加藥/],['mi8',/冷氣機|分離式|箱型機/],
+ ['mi1',/冰水主機|CHILLER/i],['mi2',/冷卻水塔|COOLING\s*TOWER/i],['mi3',/膨脹水箱/],['mi4',/空調箱|空氣調節箱|AHU/i],['mi5',/泵|PUMP|系浦|水浦/i],['mi6',/全熱交換|ERV|HRV/i],['mi7',/水處理|軟水|加藥/],['mi8',/冷氣機|分離式|箱型機/],
  ['mi9',/保溫|玻璃棉|岩棉|PE板|橡膠板/],['mi10',/庫板/],['mi11',/冷風機|FCU|FAN\s*COIL/i],['mi19',/馬達|MOTOR/i],['mi12',/風機|送風機|排風機|FAN/i],['mi13',/避震|防震|彈簧|ISOLATOR/i],['mi14',/風口|出風口|回風口|格柵|DIFFUSER|GRILLE/i],['mi15',/風門|風量調節|DAMPER/i],
  ['mi16',/開關箱|配電箱|配電盤|控制箱|動力箱/],['mi17',/電纜|電線|CABLE|XLPE|PVC線/i],['mi18',/線槽|電纜架|導線管|EMT|PVC管|RSG|IMC|電管/i]];
 function dnGuessForm(x){for(const t of [x.name,x.name+' '+x.spec])for(const [id,re] of DN_FORM_KW)if(re.test(t))return id;return 'mi0'}
@@ -1634,7 +1667,7 @@ function dnHeadFields(rows,all){const r={vendor:'',doc_no:'',date:'',po_no:'',pr
  r.po_no=lab(/(?:訂單號碼|訂單編號|訂單號|採購單號|採購單|訂單|P\/?O\.?\s*(?:NO\.?)?)\s*[:：]?\s*([A-Za-z0-9][A-Za-z0-9\-\/]{3,})/i);
  r.project=lab(/(?:工程名稱|工地名稱|交貨地點|送貨地點|送貨地址|工\s*地)\s*[:：]\s*(.{2,40})/);
  const dl=lines.find(l=>/日期|DATE/i.test(l))||'';const ds=[dl,...lines];
- for(const l of ds){let m=l.replace(/\s/g,'').match(/(20\d{2})[\/.\-年](\d{1,2})[\/.\-月](\d{1,2})/);if(!m){const n=l.replace(/\s/g,'').match(/(?:^|[^\d])(1[0-4]\d)[\/.\-年](\d{1,2})[\/.\-月](\d{1,2})/);if(n)m=[0,+n[1]+1911,n[2],n[3]]}
+ for(const l0 of ds){const l=l0.replace(/(\d)[OoDQ]|[OoDQ](?=\d)/g,(x)=>x.replace(/[OoDQ]/,'0')).replace(/(\d)[gq]/g,'$19').replace(/(\d)[lI|]/g,'$11');let m=l.replace(/\s/g,'').match(/(20\d{2})[\/.\-年](\d{1,2})[\/.\-月](\d{1,3})/);if(!m){const n=l.replace(/\s/g,'').match(/(?:^|[^\d])(1[0-4]\d)[\/.\-年](\d{1,2})[\/.\-月](\d{1,3})/);if(n)m=[0,+n[1]+1911,n[2],n[3]]}
   if(m&&+m[2]>=1&&+m[2]<=12&&+m[3]>=1&&+m[3]<=31){r.date=`${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;break}}
  const CO=/([一-龥A-Za-z0-9（）()&]{2,30}?(?:股份有限公司|有限公司|企業社|工業社|實業社|商行|工程行|材料行|五金行|企業|公司))/;const bad=/高逸|GO-?IN|客戶|收貨|買受|受貨/i;
  const vl=lines.find(l=>/廠商|供應商|出貨單位|賣方/.test(l)&&CO.test(l));
@@ -1642,14 +1675,14 @@ function dnHeadFields(rows,all){const r={vendor:'',doc_no:'',date:'',po_no:'',pr
  else{const top=rows.slice(0,Math.max(6,Math.ceil(rows.length*.35)));let best=null;for(const x of top){const m=x.text.replace(/\s/g,'').match(CO);if(m&&!bad.test(x.text)){const h=Math.max(...x.cells.map(c=>c.x1-c.x0))/Math.max(1,m[1].length);if(!best||x.mh>best.h)best={v:m[1],h:x.mh}}}if(best)r.vendor=best.v}
  const nt=lines.filter(l=>/欠交|補送|未到|缺貨|後補/.test(l));r.note=nt.join('；').slice(0,80);
  return r}
+const cjk=s=>String(s||'').replace(/([\u3400-\u9fff（）])\s+(?=[\u3400-\u9fff（）])/g,'$1').trim();
 function dnParse(pages){const rows=[];const texts=[];for(const fa of pages){const rr=ocrRows(ocrWords(fa));rows.push(...rr);texts.push(fa&&fa.text||'')}
- const f=dnHeadFields(rows);let items=dnTable(rows);if(!items.length)items=dnLoose(rows);
- items=items.filter(x=>x.name&&!/^[\d\s.,]+$/.test(x.name)&&!/電話|傳真|地址|統一編號|統編|TEL|FAX/i.test(x.name)).map(x=>({...x,form:dnGuessForm(x)}));
- return {...f,items,text:texts.join('\n────\n')}}
+ if(localStorage.getItem('dndbg'))window.__dn=rows.map(r=>r.cells.map(c=>c.t+'@'+Math.round(c.x0)+'-'+Math.round(c.x1)).join(' | ')+'  //  '+r.words.map(w=>w.t).join(' '));const f=dnHeadFields(rows);let items=dnTable(rows);if(!items.length)items=dnLoose(rows);
+ items=items.filter(x=>x.name&&!/^[\d\s.,]+$/.test(x.name)&&!/電話|傳真|地址|統一編號|統編|TEL|FAX/i.test(x.name)).map(x=>({...x,name:cjk(x.name),spec:cjk(x.spec),form:dnGuessForm({name:cjk(x.name),spec:cjk(x.spec)})}));
+ for(const k in f)f[k]=cjk(f[k]);return {...f,items,text:texts.join('\n────\n')}}
 
 /* ---------- 設備材料進廠檢驗：拍送貨單 → AI 辨識 → 進料檢驗單（kind 'dn'） ---------- */
-const visKey=()=>GCFG.vkey||GCFG.key||'';
-const ocrReady=()=>!!visKey()&&location.protocol==='https:'&&!inFrame;
+const ocrReady=()=>true;
 const dnBusy=new Set();let dnQ=false;
 const DN_ST={wait:['待辨識','st1'],err:['辨識失敗','stx'],ok:['待確認','st1'],done:['已建立檢驗單','st2']};
 const dnForms=()=>[...MI_TPL.map(t=>[t.id,t.id==='mi0'?'其他（不在清單的設備材料）':`${t.grp[0]}─${t.item[0]}`]),...QR_TPL.filter(t=>t.cat==='進料抽樣表').map(t=>[t.id,'抽樣表─'+t.title.replace(/^進料檢驗單─/,'')])];
@@ -1657,18 +1690,18 @@ const dnFormName=id=>(dnForms().find(f=>f[0]===id)||[,'（未選）'])[1];
 const MI0_ITEMS=[['品名、規格、型號是否與送貨單及合約相符。','Tên, quy cách, model có khớp phiếu giao hàng và hợp đồng không.','Name, spec and model match delivery note and contract.'],['數量是否與送貨單相符。','Số lượng có khớp phiếu giao hàng không.','Quantity matches delivery note.'],['外觀是否有損壞、變形或鏽蝕。','Bề ngoài có hư hỏng, biến dạng hoặc gỉ sét không.','No damage, deformation or rust.'],['出廠證明、檢驗報告或保證書是否附上。','Có kèm giấy xuất xưởng, báo cáo kiểm tra hoặc bảo hành không.','Mill certificate, test report or warranty attached.']].map((t,i)=>({n:String(i+1),t}));
 function dnList(){return recs('dn').filter(r=>r.site===curSite().id).sort((a,b)=>(b.created||0)-(a.created||0))}
 function dnTitle(r){const it=(r.items||[]).filter(x=>x.name);return (r.vendor||'（廠商未辨識）')+(it.length?`・${it[0].name}${it.length>1?` 等 ${it.length} 項`:''}`:'')}
-function vDn(){const list=dnList();const k=ocrReady();
+function vDn(){const list=dnList();if(navigator.onLine)setTimeout(()=>ocrInit().catch(()=>{}),800);
  return `<div class="vhead"><button class="back" data-act="nav" data-v="home">‹ 首頁</button><h2>設備材料進廠檢驗</h2></div>
 <div class="panel"><p class="hint">拍廠商送貨單（一張單有多頁就多拍幾張），App 會自動辨識廠商、日期、品名、規格、數量，對應到公司 QRP081001 進料檢驗單；你確認內容、按「建立進料檢驗單」，再打開簽名即可。沒網路時照片先存著，有網路自動辨識；送貨單照片會跟著上傳雲端，也會附在檢驗單 PDF 後面。</p>
-${k?'':'<p class="hint" style="color:var(--bad)">這個版本不能連辨識服務（請用安裝到手機的版本）。可以先拍照存著，之後在安裝版打開會自動辨識。</p>'}
+<p class="hint">辨識在手機上進行、免費。第一次使用需要網路下載辨識字庫（約 9MB），之後沒網路也能辨識。每張約 10～40 秒。</p>
 <div class="btns"><button class="btn pri" data-act="dnShot" data-cam="1">📷 拍送貨單</button><button class="btn" data-act="dnShot">從相簿選</button></div></div>
 <div class="list">${list.length?list.map(r=>{const s=dnBusy.has(r.id)?['辨識中…','st1']:DN_ST[r.st]||DN_ST.wait;return `<div class="crow"><span class="tag">送貨單</span><div class="cn"><b>${esc(dnTitle(r))}</b><small>${rocShort(r.ddate||r.date)}${r.no?'・單號 '+esc(r.no):''}・照片 ${r.photos.length}${r.st==='done'?`・檢驗單 ${(r.forms||[]).length} 張`:''}</small></div><span class="st"><span class="${s[1]}">● ${s[0]}</span></span><button class="btn sm pri" data-act="dnOpen" data-id="${r.id}">打開</button></div>`}).join(''):'<div class="empty">還沒有送貨單。按「📷 拍送貨單」開始。</div>'}</div>`}
 function pickCam(cam){return new Promise(res=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.multiple=!cam;if(cam)i.setAttribute('capture','environment');i.style.display='none';i.onchange=()=>{res([...i.files]);i.remove()};document.body.append(i);i.click()})}
 async function dnPhotos(files){const out=[];toast('照片處理中…',0);for(const f of files){try{const data=await shrink(f,2400,.82);const id='p'+uid();const t=Date.now();await dbPut('photo',{id,data,t});out.push({id,t})}catch(e){toast('有一張照片無法讀取')}}return out}
 async function dnShot(b){const files=await pickCam(!!b.dataset.cam);if(!files.length)return;const ps=await dnPhotos(files);if(!ps.length)return;
  const r={id:'n'+uid(),kind:'dn',site:curSite().id,date:today(),created:Date.now(),photos:ps,st:'wait',err:'',vendor:'',no:'',ddate:'',po:'',note:'',items:[],preOk:true,forms:[]};await dbPut('rec',r);
- if(navigator.onLine&&ocrReady()){toast('辨識中…',0);render();await dnRun(r.id,true)}
- else{toast(ocrReady()?'沒有網路，照片已存好，有網路時自動辨識':'照片已存好，請在安裝版打開辨識',4000);render()}}
+ toast('辨識中，約 10～40 秒…',0);render();await dnRun(r.id,true)}
+ 
 /*OCR*/
 async function dnRun(id,open){const r0=mem.rec.get(id);if(!r0||dnBusy.has(id))return;dnBusy.add(id);if((location.hash||'').slice(1)==='dn'&&!draft)render();
  try{const imgs=[];for(const p of r0.photos){const d=await getPhoto(p.id);if(d)imgs.push(d)}if(!imgs.length)throw new Error('找不到送貨單照片');
@@ -1680,10 +1713,10 @@ async function dnRun(id,open){const r0=mem.rec.get(id);if(!r0||dnBusy.has(id))re
   if(open&&!draft){toast(`辨識完成：${r.items.length} 個品項，請確認`);openEditor('dn',r)}else if(draft&&draft.id===id){Object.assign(draft,{vendor:r.vendor,no:r.no,po:r.po,note:r.note,ddate:r.ddate,items:r.items,st:'ok',err:''});dirty=true;renderEd();toast('辨識完成，請確認')}else toast('送貨單辨識完成，請到「設備材料進廠檢驗」確認',4000)}
  catch(e){dnBusy.delete(id);const r=mem.rec.get(id);if(r){const soft=e.soft;await dbPut('rec',{...r,st:soft?'wait':'err',err:String(e.message||e)})}if(draft&&draft.id===id){draft.st=e.soft?'wait':'err';draft.err=String(e.message||e);renderEd()}toast(String(e.message||e),4500)}
  finally{if((location.hash||'').slice(1)==='dn'&&!draft)render()}}
-async function dnRunQueue(){if(dnQ||!navigator.onLine||!ocrReady())return;dnQ=true;try{for(const r of recs('dn').filter(x=>x.st==='wait'))await dnRun(r.id,false)}finally{dnQ=false}}
+async function dnRunQueue(){if(dnQ||!recs('dn').some(x=>x.st==='wait'))return;dnQ=true;try{for(const r of recs('dn').filter(x=>x.st==='wait'))await dnRun(r.id,false)}finally{dnQ=false}}
 /* 編輯／確認畫面 */
 function edDn(){const r=draft;const busy=dnBusy.has(r.id);const opts=dnForms();
- const stat=busy?'<p class="hint">辨識中…</p>':r.st==='wait'?`<p class="hint" style="color:#b06d00">尚未辨識：${esc(r.err||(!ocrReady()?'這個版本不能連辨識服務，請用安裝到手機的版本':navigator.onLine?'等待中':'沒有網路，有網路時自動辨識'))}</p>`:r.st==='err'?`<p class="hint" style="color:var(--bad)">${esc(r.err)}</p>`:r.aiAt?`<p class="hint">已自動辨識，請對照照片確認，有錯直接改。</p>`:'';
+ const stat=busy?`<p class="hint" id="ocrMsg">${esc(ocrMsg||'辨識中…')}</p>`:r.st==='wait'?`<p class="hint" style="color:#b06d00">尚未辨識：${esc(r.err||'等待中')}</p>`:r.st==='err'?`<p class="hint" style="color:var(--bad)">${esc(r.err)}</p>`:r.aiAt?`<p class="hint">已自動辨識，請對照照片確認，有錯直接改。</p>`:'';
  return `<div class="shead"><button class="btn sm" data-act="edClose" aria-label="關閉">✕</button><div><h3>送貨單・進廠檢驗</h3><small>${esc(dnTitle(r))}</small></div><button class="btn pri" data-act="dnSave">儲存</button></div>
 <div class="sbody">${stat}
 <fieldset><legend>送貨單照片（${r.photos.length}）</legend><div class="pgrid">${r.photos.map((p,j)=>`<div class="ph"><img data-pid="${p.id}" data-act="phView" alt="送貨單第 ${j+1} 頁"><button class="del" data-act="dnPhDel" data-j="${j}" aria-label="刪除">✕</button></div>`).join('')}<button class="addp" data-act="dnPhAdd">＋ 加一頁</button></div>
@@ -1726,7 +1759,7 @@ Object.assign(A,{
 dnShot,
 dnOpen:b=>openEditor('dn',mem.rec.get(b.dataset.id)),
 dnSave:async()=>{const r=draft;delete r.isNew;r.upd=Date.now();if(r.st==='wait'&&r.items.length)r.st='ok';await dbPut('rec',clone(r));for(const id of removed)await dbDel('photo',id);toast('已儲存');closeEditor(true)},
-dnRe:async()=>{if(!navigator.onLine)return toast('目前沒有網路，有網路時再辨識');if(!ocrReady())return toast('這個版本不能連辨識服務，請用安裝到手機的版本');if(draft.items.length&&!(await ask('重新辨識會用新結果取代目前的廠商資料和品項，確定嗎？','重新辨識')))return;await dbPut('rec',clone({...draft,isNew:undefined}));dnRun(draft.id,false);renderEd()},
+dnRe:async()=>{if(draft.items.length&&!(await ask('重新辨識會用新結果取代目前的廠商資料和品項，確定嗎？','重新辨識')))return;await dbPut('rec',clone({...draft,isNew:undefined}));dnRun(draft.id,false);renderEd()},
 dnPhAdd:async()=>{const files=await pickCam(false);if(!files.length)return;const ps=await dnPhotos(files);draft.photos.push(...ps);added.push(...ps.map(p=>p.id));dirty=true;toast(`已加入 ${ps.length} 頁，按「重新辨識」可重讀整張單`);renderEd()},
 dnPhDel:b=>{const [p]=draft.photos.splice(+b.dataset.j,1);if(p)removed.push(p.id);dirty=true;renderEd()},
 dnItAdd:()=>{draft.items.push({name:'',spec:'',qty:'',unit:'',form:'mi0'});dirty=true;renderEd()},
