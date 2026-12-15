@@ -1384,7 +1384,7 @@ async function bkRestore(){const [f]=await pickFiles('.json,application/json');i
  for(const r of rin){if(r.kind==='sync')continue;const L=mem.rec.get(r.id);if(!L){if(r.kind==='meta'){skip++;continue}add.push(r);continue}if(r.kind==='meta'){skip++;continue}if(ts(r)>ts(L))over.push(r);else skip++}
  toast('比對照片中…',0);const has=new Set();if(idb){try{for(const k of await tx('photo','readonly',s=>s.getAllKeys()))has.add(k)}catch(e){}}for(const k of mem.photo.keys())has.add(k);
  const pnew=pin.filter(p=>!has.has(p.id));const got=new Set([...has,...pin.map(p=>p.id)]);let miss=0;for(const r of [...add,...over])for(const id of photoIds(r))if(id&&!got.has(id))miss++;
- if(!add.length&&!over.length&&!pnew.length)return toast(`備份檔裡的資料手機都已經有了（${skip} 筆一樣或手機的比較新），沒有要匯入的`,5000);
+ toast('',1);if(!add.length&&!over.length&&!pnew.length)return toast(`備份檔裡的資料手機都已經有了（${skip} 筆一樣或手機的比較新），沒有要匯入的`,5000);
  if(!(await ask(`備份檔${d.at?'（'+dts(d.at)+' 做的）':''}比對結果：\n・新增 ${add.length} 筆\n・覆寫 ${over.length} 筆（備份檔的比較新）\n・跳過 ${skip} 筆（手機裡的一樣或比較新，保留手機的）\n・新照片 ${pnew.length} 張${miss?`\n・缺 ${miss} 張照片（部分備份沒放，會顯示空白）`:''}${bad?`\n・格式不對、略過 ${bad} 筆`:''}\n\n要匯入嗎？`,'確定匯入')))return;
  toast('匯入中…',0);const recsW=[...add,...over];
  if(idb){try{await new Promise((res,rej)=>{const t=idb.transaction(['photo','rec'],'readwrite');const ps=t.objectStore('photo'),rs=t.objectStore('rec');for(const p of pnew)ps.put(p);for(const r of recsW)rs.put(r);t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}catch(e){return toast('匯入失敗，手機資料沒有任何變動：'+(e&&e.name==='QuotaExceededError'?'手機空間不足，請先清理空間':(e&&e.message)||e),7000)}}
